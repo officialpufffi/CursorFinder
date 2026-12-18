@@ -7,12 +7,16 @@ mod debug;
 #[cfg(windows)]
 mod design;
 #[cfg(windows)]
+mod highlight_ui;
+#[cfg(windows)]
 mod instance;
+#[cfg(windows)]
+mod locator;
 #[cfg(windows)]
 mod settings;
 
 #[cfg(windows)]
-const DEFAULT_WINDOW_SIZE: [f32; 2] = [680.0, 545.0];
+const DEFAULT_WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
 
 #[cfg(windows)]
 fn main() -> eframe::Result {

@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, Stroke};
 
 const ACCENT: Color32 = Color32::from_rgb(80, 153, 241);
 
@@ -62,12 +62,12 @@ pub fn configure(ctx: &egui::Context) {
     }
     let accent_color = accent(ctx);
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(12.0, 10.0);
-        style.spacing.button_padding = egui::vec2(16.0, 9.0);
+        style.spacing.item_spacing = egui::vec2(10.0, 7.0);
+        style.spacing.button_padding = egui::vec2(12.0, 6.0);
         style.spacing.scroll = egui::style::ScrollStyle::solid();
         style.spacing.scroll.bar_width = 5.0;
         style.spacing.scroll.bar_inner_margin = 12.0;
-        style.spacing.interact_size = egui::vec2(40.0, 32.0);
+        style.spacing.interact_size = egui::vec2(36.0, 28.0);
         style
             .text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
@@ -157,13 +157,45 @@ pub fn animate_palette(ctx: &egui::Context) -> f32 {
         Color32::from_rgb(43, 64, 94),
         t,
     );
+    let idle = mix(
+        Color32::from_rgb(224, 238, 255),
+        Color32::from_rgb(27, 51, 84),
+        t,
+    );
+    let hover = mix(
+        Color32::from_rgb(203, 226, 255),
+        Color32::from_rgb(39, 71, 113),
+        t,
+    );
+    let outline = mix(
+        Color32::from_rgb(172, 204, 245),
+        Color32::from_rgb(65, 103, 154),
+        t,
+    );
+    let foreground = mix(
+        Color32::from_rgb(34, 83, 148),
+        Color32::from_rgb(207, 230, 255),
+        t,
+    );
+    for (widget, fill) in [
+        (&mut visuals.widgets.inactive, idle),
+        (&mut visuals.widgets.hovered, hover),
+        (&mut visuals.widgets.active, hover),
+        (&mut visuals.widgets.open, idle),
+    ] {
+        widget.bg_fill = fill;
+        widget.weak_bg_fill = fill;
+        widget.bg_stroke = Stroke::new(1.0_f32, outline);
+        widget.fg_stroke = Stroke::new(1.5_f32, foreground);
+        widget.corner_radius = egui::CornerRadius::same(8);
+        widget.expansion = 0.0;
+    }
+    visuals.selection.bg_fill = accent(ctx);
+    visuals.slider_trailing_fill = true;
+    visuals.menu_corner_radius = egui::CornerRadius::same(10);
     ctx.set_visuals(visuals);
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("appearance-progress"), t));
     t
-}
-
-pub fn surface(ui: &egui::Ui) -> Color32 {
-    ui.visuals().window_fill
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -336,42 +368,6 @@ pub fn theme_switch(ui: &mut egui::Ui, dark: &mut bool, t: f32) -> egui::Respons
         "Switch to dark mode"
     })
 }
-pub fn feature_tile(ui: &mut egui::Ui, shortcut: &str, title: &str, description: &str) {
-    let tile = egui::Frame::new()
-        .fill(surface(ui))
-        .corner_radius(14)
-        .inner_margin(18)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.set_min_height(138.0);
-            let progress = ui
-                .ctx()
-                .data(|data| data.get_temp::<f32>(egui::Id::new("appearance-progress")))
-                .unwrap_or(0.0);
-            let tint = mix(
-                Color32::from_rgb(227, 239, 255),
-                Color32::from_rgb(30, 55, 87),
-                progress,
-            );
-            let (icon, _) = ui.allocate_exact_size(egui::vec2(38.0, 34.0), egui::Sense::hover());
-            ui.painter()
-                .rect_filled(icon, 8.0, style_tint(ui.ctx(), tint));
-            ui.painter().text(
-                icon.center(),
-                egui::Align2::CENTER_CENTER,
-                shortcut,
-                egui::FontId::proportional(14.0),
-                accent(ui.ctx()),
-            );
-            ui.add_space(8.0);
-            ui.label(RichText::new(title).size(16.0).strong());
-            ui.add(egui::Label::new(RichText::new(description).size(13.0).weak()).wrap());
-        });
-    #[cfg(debug_assertions)]
-    crate::debug::outline(ui.ctx(), tile.response.rect, title);
-    #[cfg(not(debug_assertions))]
-    let _ = tile;
-}
 pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
     let (rect, allocation) = ui.allocate_exact_size(egui::vec2(72.0, 22.0), egui::Sense::hover());
     let response = ui.interact(rect, allocation.id.with("link"), egui::Sense::click());
@@ -440,7 +436,30 @@ pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
 }
 
 pub fn action_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    let (rect, mut response) = ui.allocate_exact_size(egui::vec2(86.0, 34.0), egui::Sense::click());
+    draw_button(ui, label, 86.0, 34.0)
+}
+pub struct ThemedButton<'a> {
+    label: &'a str,
+}
+impl<'a> ThemedButton<'a> {
+    pub fn new(label: &'a str) -> Self {
+        Self { label }
+    }
+}
+impl egui::Widget for ThemedButton<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        draw_button(ui, self.label, 130.0, 30.0)
+    }
+}
+pub fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.add(ThemedButton::new(label))
+}
+pub fn compact_reset(ui: &mut egui::Ui) -> egui::Response {
+    draw_button(ui, "Reset", 68.0, 30.0)
+}
+fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+    let (rect, allocated) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let mut response = ui.interact(rect, allocated.id.with("button"), egui::Sense::click());
     #[cfg(debug_assertions)]
     crate::debug::outline(ui.ctx(), rect, "Control");
     let keyboard = response.has_focus()
@@ -493,7 +512,7 @@ pub fn action_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
         painted_rect.center(),
         egui::Align2::CENTER_CENTER,
         label,
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(12.0),
         style_tint(ui.ctx(), text),
     );
     if response.has_focus() {

@@ -20,6 +20,8 @@ pub struct CursorFinder {
     error: Option<String>,
     exiting: Arc<AtomicBool>,
     _tray: TrayIcon,
+    locator: Option<crate::locator::Locator>,
+    highlight_editor: crate::highlight_ui::Editor,
 }
 
 impl CursorFinder {
@@ -73,9 +75,24 @@ impl CursorFinder {
             }
         })));
 
-        let (settings, error) = match Settings::load() {
+        let (settings, mut error) = match Settings::load() {
             Ok(settings) => (settings, None),
             Err(error) => (Settings::default(), Some(error)),
+        };
+        let locator = match crate::locator::Locator::start(
+            settings.ctrl_highlight,
+            settings.highlight.clone(),
+            cc.egui_ctx.clone(),
+            window,
+        ) {
+            Ok(locator) => Some(locator),
+            Err(failure) => {
+                error = Some(match error {
+                    Some(previous) => format!("{previous}\n{failure}"),
+                    None => failure,
+                });
+                None
+            }
         };
         apply_appearance(&cc.egui_ctx, settings.appearance);
 
@@ -86,6 +103,8 @@ impl CursorFinder {
             error,
             exiting,
             _tray: tray,
+            locator,
+            highlight_editor: crate::highlight_ui::Editor::default(),
         })
     }
 }
@@ -107,6 +126,13 @@ impl eframe::App for CursorFinder {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
         }
 
+        if let Some(locator) = &self.locator {
+            if let Some(error) = locator.take_error() {
+                self.error = Some(error);
+            }
+        }
+        let previous_ctrl = self.settings.ctrl_highlight;
+        let previous_highlight = self.settings.highlight.clone();
         let theme_progress = crate::design::animate_palette(ctx);
         #[cfg(debug_assertions)]
         crate::debug::apply_colors(ctx);
@@ -116,7 +142,7 @@ impl eframe::App for CursorFinder {
             .frame(
                 egui::Frame::new()
                     .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(24),
+                    .inner_margin(18),
             )
             .show(ctx, |ui| {
                 let (header, _) = ui.allocate_exact_size(
@@ -164,7 +190,7 @@ impl eframe::App for CursorFinder {
             .frame(
                 egui::Frame::new()
                     .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(egui::Margin::symmetric(24, 16)),
+                    .inner_margin(egui::Margin::symmetric(18, 12)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -184,7 +210,7 @@ impl eframe::App for CursorFinder {
             .frame(
                 egui::Frame::new()
                     .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(24),
+                    .inner_margin(18),
             )
             .show(ctx, |ui| {
                 let content_width = (ui.available_width()
@@ -199,23 +225,11 @@ impl eframe::App for CursorFinder {
                         ui.label(RichText::new("Find your pointer").size(21.0).strong());
                         ui.weak("Two ways to bring your cursor back into view.");
                         ui.add_space(16.0);
-                        ui.columns(2, |columns| {
-                            crate::design::feature_tile(
-                                &mut columns[0],
-                                "Ctrl",
-                                "Press Ctrl",
-                                "A brief highlight around your cursor.",
-                            );
-                            crate::design::feature_tile(
-                                &mut columns[1],
-                                "~",
-                                "Shake to find",
-                                "Enlarge the pointer with a quick shake.",
-                            );
-                        });
-                        ui.add_space(18.0);
+                        self.highlight_editor
+                            .show(ui, &mut self.settings, self.locator.as_ref());
+                        ui.add_space(12.0);
                         ui.label(
-                            RichText::new("Development preview · Cursor effects are coming soon.")
+                            RichText::new("Development preview · Shake detection is coming soon.")
                                 .size(12.0)
                                 .weak(),
                         );
@@ -242,6 +256,17 @@ impl eframe::App for CursorFinder {
         }
         #[cfg(not(debug_assertions))]
         let _ = (header_panel, footer_panel, content_panel);
+        if previous_ctrl != self.settings.ctrl_highlight
+            || previous_highlight != self.settings.highlight
+        {
+            if let Some(locator) = &self.locator {
+                locator.configure(
+                    self.settings.ctrl_highlight,
+                    self.settings.highlight.clone(),
+                );
+            }
+            self.error = self.settings.save().err();
+        }
         if let Some(appearance) = requested_appearance {
             apply_appearance(ctx, appearance);
             ctx.request_repaint();

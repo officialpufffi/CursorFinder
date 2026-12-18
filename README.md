@@ -2,7 +2,7 @@
 
 A small Windows utility written in Rust to help you find your mouse pointer.
 
-Currently in early development. The tray menu and settings window are available; cursor highlighting and shake detection are still being developed.
+Currently in early development. Press Ctrl three times quickly to show a brief glowing ring around the pointer. Shake detection is still planned.
 
 ## Usage
 
@@ -12,6 +12,12 @@ Start `CursorFinder.exe`, then right-click its system tray icon:
 - **Quit** closes the application.
 
 Closing the settings window keeps the app running in the tray.
+
+Expand Keyboard activation in Settings to adjust the effect and see a compact preview. Choose a repeated key or record a custom hotkey, including modifier-only combinations such as Ctrl+Alt+Shift. Up to ten rings can have individual colors, with seven color presets. Settings can be reset individually.
+
+Holding Ctrl does not count as repeated presses. Custom hotkeys are not reserved, so other applications may also respond to them.
+
+The highlight is only shown while the Windows mouse pointer is visible, and stops if the pointer is hidden.
 
 Settings are saved in `%LOCALAPPDATA%\CursorFinder\`. Launch with `--portable` to save them next to the executable instead.
 
