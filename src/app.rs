@@ -1,0 +1,320 @@
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
+use eframe::egui::{self, RichText, ViewportCommand};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use tray_icon::{
+    menu::{IconMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    Icon, TrayIcon, TrayIconBuilder,
+};
+
+use crate::settings::{Appearance, Settings};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    PostMessageW, SetForegroundWindow, ShowWindow, SW_RESTORE, WM_CLOSE, WM_PAINT,
+};
+
+pub struct CursorFinder {
+    settings: Settings,
+    error: Option<String>,
+    exiting: Arc<AtomicBool>,
+    _tray: TrayIcon,
+}
+
+impl CursorFinder {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let menu = Menu::new();
+        let settings_item = IconMenuItem::new("Settings", true, Some(menu_icon(false)?), None);
+        let exit_item = IconMenuItem::new("Quit", true, Some(menu_icon(true)?), None);
+        let version_item = MenuItem::new(version_label(), false, None);
+        menu.append_items(&[
+            &version_item,
+            &PredefinedMenuItem::separator(),
+            &settings_item,
+            &PredefinedMenuItem::separator(),
+            &exit_item,
+        ])?;
+
+        let tray = TrayIconBuilder::new()
+            .with_tooltip(format!("CursorFinder {}", version_label()))
+            .with_icon(tray_icon()?)
+            .with_menu(Box::new(menu))
+            .build()?;
+
+        let exiting = Arc::new(AtomicBool::new(false));
+        let exit_signal = Arc::clone(&exiting);
+        let context = cc.egui_ctx.clone();
+        let settings_id = settings_item.id().clone();
+        let exit_id = exit_item.id().clone();
+        let window = match cc.window_handle()?.as_raw() {
+            RawWindowHandle::Win32(handle) => handle.hwnd.get(),
+            _ => return Err("A Windows settings window is required.".into()),
+        };
+        MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+            if event.id == settings_id {
+                context.send_viewport_cmd(ViewportCommand::Visible(true));
+                context.send_viewport_cmd(ViewportCommand::Minimized(false));
+                unsafe {
+                    ShowWindow(window as _, SW_RESTORE);
+                    SetForegroundWindow(window as _);
+                }
+                context.request_repaint();
+            } else if event.id == exit_id {
+                exit_signal.store(true, Ordering::Release);
+                context.send_viewport_cmd(ViewportCommand::Close);
+                context.request_repaint();
+                unsafe {
+                    PostMessageW(window as _, WM_CLOSE, 0, 0);
+                    PostMessageW(window as _, WM_PAINT, 0, 0);
+                }
+            }
+        })));
+
+        let (settings, error) = match Settings::load() {
+            Ok(settings) => (settings, None),
+            Err(error) => (Settings::default(), Some(error)),
+        };
+        apply_appearance(&cc.egui_ctx, settings.appearance);
+
+        crate::design::configure(&cc.egui_ctx);
+
+        Ok(Self {
+            settings,
+            error,
+            exiting,
+            _tray: tray,
+        })
+    }
+}
+
+impl eframe::App for CursorFinder {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.exiting.load(Ordering::Acquire) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        if ctx.input(|input| input.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        }
+        #[cfg(debug_assertions)]
+        if ctx.input(|input| {
+            input.viewport().fullscreen.unwrap_or(false) && input.key_pressed(egui::Key::Escape)
+        }) {
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
+        }
+
+        let theme_progress = crate::design::animate_palette(ctx);
+        #[cfg(debug_assertions)]
+        crate::debug::apply_colors(ctx);
+        let mut requested_appearance = None;
+        let header_panel = egui::TopBottomPanel::top("header")
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(24),
+            )
+            .show(ctx, |ui| {
+                let (header, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 38.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter().text(
+                    header.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    "Settings",
+                    egui::FontId::proportional(24.0),
+                    ui.visuals().text_color(),
+                );
+                #[cfg(debug_assertions)]
+                {
+                    let menu_rect = egui::Rect::from_min_size(
+                        egui::pos2(header.right() - 166.0, header.center().y - 15.0),
+                        egui::vec2(76.0, 30.0),
+                    );
+                    ui.scope_builder(
+                        egui::UiBuilder::new().max_rect(menu_rect),
+                        crate::debug::menu,
+                    );
+                }
+                let switch = egui::Rect::from_min_size(
+                    egui::pos2(header.right() - 76.0, header.center().y - 15.0),
+                    egui::vec2(76.0, 30.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(switch), |ui| {
+                    let mut dark = ui.visuals().dark_mode;
+                    if crate::design::theme_switch(ui, &mut dark, theme_progress).changed() {
+                        let appearance = if dark {
+                            Appearance::Dark
+                        } else {
+                            Appearance::Light
+                        };
+                        self.settings.appearance = appearance;
+                        requested_appearance = Some(appearance);
+                        self.error = self.settings.save().err();
+                    }
+                });
+            });
+        let footer_panel = egui::TopBottomPanel::bottom("footer")
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(24, 16)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let version = version_label();
+                    crate::design::github_link(ui);
+                    ui.label(RichText::new(version).size(12.0).weak());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::design::action_button(ui, "Close").clicked() {
+                            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                        }
+                    });
+                });
+            });
+
+        let content_panel = egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(ctx.style().visuals.panel_fill)
+                    .inner_margin(24),
+            )
+            .show(ctx, |ui| {
+                let content_width = (ui.available_width()
+                    - ui.spacing().scroll.bar_width
+                    - ui.spacing().scroll.bar_inner_margin
+                    - ui.spacing().scroll.bar_outer_margin)
+                    .max(0.0);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(content_width);
+                        ui.label(RichText::new("Find your pointer").size(21.0).strong());
+                        ui.weak("Two ways to bring your cursor back into view.");
+                        ui.add_space(16.0);
+                        ui.columns(2, |columns| {
+                            crate::design::feature_tile(
+                                &mut columns[0],
+                                "Ctrl",
+                                "Press Ctrl",
+                                "A brief highlight around your cursor.",
+                            );
+                            crate::design::feature_tile(
+                                &mut columns[1],
+                                "~",
+                                "Shake to find",
+                                "Enlarge the pointer with a quick shake.",
+                            );
+                        });
+                        ui.add_space(18.0);
+                        ui.label(
+                            RichText::new("Development preview · Cursor effects are coming soon.")
+                                .size(12.0)
+                                .weak(),
+                        );
+                        ui.add_space(12.0);
+                        ui.label(
+                            RichText::new(
+                                "Closing Settings keeps CursorFinder running in the tray.",
+                            )
+                            .size(12.0)
+                            .weak(),
+                        );
+                        if let Some(error) = &self.error {
+                            ui.add_space(12.0);
+                            ui.colored_label(ui.visuals().error_fg_color, error);
+                        }
+                    });
+            });
+        #[cfg(debug_assertions)]
+        {
+            crate::debug::outline(ctx, header_panel.response.rect, "Header");
+            crate::debug::outline(ctx, footer_panel.response.rect, "Footer");
+            crate::debug::outline(ctx, content_panel.response.rect, "Content");
+            crate::debug::panels(ctx);
+        }
+        #[cfg(not(debug_assertions))]
+        let _ = (header_panel, footer_panel, content_panel);
+        if let Some(appearance) = requested_appearance {
+            apply_appearance(ctx, appearance);
+            ctx.request_repaint();
+        }
+    }
+}
+impl Drop for CursorFinder {
+    fn drop(&mut self) {
+        MenuEvent::set_event_handler(None);
+    }
+}
+
+fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
+    ctx.set_theme(match appearance {
+        Appearance::System => egui::ThemePreference::System,
+        Appearance::Light => egui::ThemePreference::Light,
+        Appearance::Dark => egui::ThemePreference::Dark,
+    });
+}
+
+fn tray_icon() -> Result<Icon, Box<dyn std::error::Error + Send + Sync>> {
+    let image = image::load_from_memory_with_format(
+        include_bytes!("../assets/icons/app-32.png"),
+        image::ImageFormat::Png,
+    )?
+    .into_rgba8();
+    let (width, height) = image.dimensions();
+    Ok(Icon::from_rgba(image.into_raw(), width, height)?)
+}
+
+fn menu_icon(
+    quit: bool,
+) -> Result<tray_icon::menu::Icon, Box<dyn std::error::Error + Send + Sync>> {
+    let size = 20_u32;
+    let mut rgba = vec![0_u8; (size * size * 4) as usize];
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as f32 - 9.5;
+            let dy = y as f32 - 9.5;
+            let radius = dx.hypot(dy);
+            let painted = if quit {
+                ((5.5..7.5).contains(&radius) && !(dy < -2.0 && dx.abs() < 3.5))
+                    || (dx.abs() < 1.0 && (-8.0..0.0).contains(&dy))
+            } else {
+                let angle = dy.atan2(dx);
+                let outer = if (angle * 8.0).cos() > 0.0 { 8.0 } else { 6.5 };
+                (3.0..outer).contains(&radius)
+            };
+            if painted {
+                let offset = ((y * size + x) * 4) as usize;
+                let color = if quit {
+                    [210, 87, 100, 255]
+                } else {
+                    [44, 137, 235, 255]
+                };
+                rgba[offset..offset + 4].copy_from_slice(&color);
+            }
+        }
+    }
+    Ok(tray_icon::menu::Icon::from_rgba(rgba, size, size)?)
+}
+
+fn version_label() -> String {
+    #[cfg(debug_assertions)]
+    {
+        format!(
+            "v{} dev build #{}",
+            env!("CARGO_PKG_VERSION"),
+            env!("CURSORFINDER_DEV_BUILD")
+        )
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        format!("v{}", env!("CARGO_PKG_VERSION"))
+    }
+}
