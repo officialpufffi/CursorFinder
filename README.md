@@ -12,8 +12,9 @@ Start `CursorFinder.exe`, then right-click its system tray icon:
 - **Quit** closes the application.
 
 Closing the settings window keeps the app running in the tray.
+To quit from Settings, open the arrow next to **Close** and choose **Quit CursorFinder**.
 
-Expand Keyboard activation in Settings to adjust the effect and see a compact preview. Choose a repeated key or record a custom hotkey, including modifier-only combinations such as Ctrl+Alt+Shift. Up to ten rings can have individual colors, with seven color presets. Settings can be reset individually.
+Expand Keyboard activation in Settings to adjust the effect and see a compact preview. Choose a repeated key or record a custom hotkey, including modifier-only combinations such as Ctrl+Alt+Shift. Up to ten rings can have individual colors, with color presets.
 
 Holding Ctrl does not count as repeated presses. Custom hotkeys are not reserved, so other applications may also respond to them.
 

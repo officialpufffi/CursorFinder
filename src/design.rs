@@ -435,9 +435,6 @@ pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
         .on_hover_text("github.com/officialpufffi")
 }
 
-pub fn action_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
-    draw_button(ui, label, 86.0, 34.0)
-}
 pub struct ThemedButton<'a> {
     label: &'a str,
 }
@@ -448,16 +445,25 @@ impl<'a> ThemedButton<'a> {
 }
 impl egui::Widget for ThemedButton<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        draw_button(ui, self.label, 130.0, 30.0)
+        draw_button(ui, self.label, 130.0, 30.0, false)
     }
 }
 pub fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.add(ThemedButton::new(label))
 }
 pub fn compact_reset(ui: &mut egui::Ui) -> egui::Response {
-    draw_button(ui, "Reset", 68.0, 30.0)
+    draw_button(ui, "Reset", 68.0, 30.0, false)
 }
-fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui::Response {
+pub fn mode_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
+    draw_button(ui, label, 130.0, 30.0, selected)
+}
+fn draw_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+    height: f32,
+    selected: bool,
+) -> egui::Response {
     let (rect, allocated) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let mut response = ui.interact(rect, allocated.id.with("button"), egui::Sense::click());
     #[cfg(debug_assertions)]
@@ -488,7 +494,11 @@ fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui:
         Color32::from_rgb(39, 71, 113),
         progress,
     );
-    let fill = style_tint(ui.ctx(), mix(idle, hovered, hover));
+    let fill = if selected {
+        accent(ui.ctx()).gamma_multiply(0.65)
+    } else {
+        style_tint(ui.ctx(), mix(idle, hovered, hover))
+    };
     let pressed = response.is_pointer_button_down_on();
     let painted_rect = if pressed { rect.shrink(1.0) } else { rect };
     ui.painter().rect_filled(painted_rect, 10.0, fill);
@@ -500,7 +510,14 @@ fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui:
     ui.painter().rect_stroke(
         painted_rect,
         10.0,
-        Stroke::new(1.0_f32, style_tint(ui.ctx(), outline)),
+        Stroke::new(
+            if selected { 2.0_f32 } else { 1.0_f32 },
+            if selected {
+                accent(ui.ctx())
+            } else {
+                style_tint(ui.ctx(), outline)
+            },
+        ),
         egui::StrokeKind::Inside,
     );
     let text = mix(
@@ -513,7 +530,11 @@ fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui:
         egui::Align2::CENTER_CENTER,
         label,
         egui::FontId::proportional(12.0),
-        style_tint(ui.ctx(), text),
+        if selected {
+            Color32::WHITE
+        } else {
+            style_tint(ui.ctx(), text)
+        },
     );
     if response.has_focus() {
         ui.painter().rect_stroke(
@@ -527,4 +548,194 @@ fn draw_button(ui: &mut egui::Ui, label: &str, width: f32, height: f32) -> egui:
         egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
     });
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+pub enum CloseAction {
+    None,
+    Hide,
+    Quit,
+}
+
+pub fn split_close_button(ui: &mut egui::Ui) -> CloseAction {
+    let (rect, allocation) = ui.allocate_exact_size(egui::vec2(116.0, 34.0), egui::Sense::hover());
+    let main_rect =
+        egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 30.0, rect.bottom()));
+    let arrow_rect = egui::Rect::from_min_max(egui::pos2(main_rect.right(), rect.top()), rect.max);
+    let main = ui.interact(main_rect, allocation.id.with("close"), egui::Sense::click());
+    let arrow = ui.interact(arrow_rect, allocation.id.with("more"), egui::Sense::click());
+    main.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), "Close settings")
+    });
+    arrow.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            "More close options",
+        )
+    });
+    let popup = allocation.id.with("quit-menu");
+    let open = ui.memory(|memory| memory.is_popup_open(popup));
+    let progress = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(egui::Id::new("appearance-progress")))
+        .unwrap_or(0.0);
+    let idle = style_tint(
+        ui.ctx(),
+        mix(
+            Color32::from_rgb(224, 238, 255),
+            Color32::from_rgb(27, 51, 84),
+            progress,
+        ),
+    );
+    let hover = style_tint(
+        ui.ctx(),
+        mix(
+            Color32::from_rgb(203, 226, 255),
+            Color32::from_rgb(39, 71, 113),
+            progress,
+        ),
+    );
+    let border = style_tint(
+        ui.ctx(),
+        mix(
+            Color32::from_rgb(172, 204, 245),
+            Color32::from_rgb(65, 103, 154),
+            progress,
+        ),
+    );
+    let text = style_tint(
+        ui.ctx(),
+        mix(
+            Color32::from_rgb(34, 83, 148),
+            Color32::from_rgb(207, 230, 255),
+            progress,
+        ),
+    );
+    ui.painter().rect_filled(rect, 10.0, idle);
+    for (response, part, active) in [(&main, main_rect, false), (&arrow, arrow_rect, open)] {
+        let t = ui.ctx().animate_bool_with_time(
+            response.id.with("hover"),
+            response.hovered() || active,
+            0.14,
+        );
+        ui.painter()
+            .with_clip_rect(part.intersect(ui.clip_rect()))
+            .rect_filled(rect, 10.0, mix(idle, hover, t));
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                part.shrink(3.0),
+                6.0,
+                Stroke::new(1.5_f32, accent(ui.ctx())),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+    ui.painter().rect_stroke(
+        rect,
+        10.0,
+        Stroke::new(1.0_f32, border),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().line_segment(
+        [
+            egui::pos2(main_rect.right(), rect.top() + 7.0),
+            egui::pos2(main_rect.right(), rect.bottom() - 7.0),
+        ],
+        Stroke::new(1.0_f32, border),
+    );
+    ui.painter().text(
+        main_rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "Close",
+        egui::FontId::proportional(12.0),
+        text,
+    );
+    let center = arrow_rect.center();
+    ui.painter().add(egui::Shape::line(
+        vec![
+            center + egui::vec2(-4.0, -2.0),
+            center + egui::vec2(0.0, 2.0),
+            center + egui::vec2(4.0, -2.0),
+        ],
+        Stroke::new(1.5_f32, text),
+    ));
+    let keyboard_activate = |response: &egui::Response| {
+        response.has_focus()
+            && ui.input(|input| {
+                input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
+            })
+    };
+    let mut action = if main.clicked() || keyboard_activate(&main) {
+        CloseAction::Hide
+    } else {
+        CloseAction::None
+    };
+    if arrow.clicked()
+        || keyboard_activate(&arrow)
+        || ((main.has_focus() || arrow.has_focus())
+            && ui.input(|input| input.key_pressed(egui::Key::ArrowDown)))
+    {
+        ui.memory_mut(|memory| memory.toggle_popup(popup));
+    }
+    egui::popup::popup_above_or_below_widget(
+        ui,
+        popup,
+        &arrow,
+        egui::AboveOrBelow::Above,
+        egui::popup::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            let (row, allocation) =
+                ui.allocate_exact_size(egui::vec2(184.0, 32.0), egui::Sense::hover());
+            let response = ui.interact(row, allocation.id.with("quit"), egui::Sense::click());
+            if response.hovered() || response.has_focus() {
+                ui.painter()
+                    .rect_filled(row, 6.0, ui.visuals().widgets.hovered.bg_fill);
+            }
+            let center = row.left_center() + egui::vec2(14.0, 0.0);
+            let stroke = Stroke::new(1.6_f32, Color32::from_rgb(226, 104, 113));
+            let points = (0..=24)
+                .map(|step| {
+                    let angle = (40.0 + step as f32 * 280.0 / 24.0).to_radians();
+                    center + egui::vec2(angle.sin(), -angle.cos()) * 6.0
+                })
+                .collect();
+            ui.painter().add(egui::Shape::line(points, stroke));
+            ui.painter().line_segment(
+                [
+                    center + egui::vec2(0.0, -8.0),
+                    center + egui::vec2(0.0, 0.5),
+                ],
+                stroke,
+            );
+            ui.painter().text(
+                row.left_center() + egui::vec2(30.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                "Quit CursorFinder",
+                egui::FontId::proportional(13.0),
+                ui.visuals().text_color(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Quit CursorFinder")
+            });
+            let enter = response.has_focus()
+                && ui.input(|input| {
+                    input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
+                });
+            if response.clicked() || enter {
+                action = CloseAction::Quit;
+                ui.memory_mut(|memory| memory.close_popup());
+            }
+        },
+    );
+    main.on_hover_text("Close Settings and keep running in the tray")
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    arrow
+        .on_hover_text("More close options")
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    #[cfg(debug_assertions)]
+    crate::debug::outline(ui.ctx(), rect, "Close");
+    if matches!(action, CloseAction::Hide) {
+        ui.memory_mut(|memory| memory.close_popup());
+    }
+    action
 }

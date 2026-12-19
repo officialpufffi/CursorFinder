@@ -19,6 +19,7 @@ pub struct CursorFinder {
     settings: Settings,
     error: Option<String>,
     exiting: Arc<AtomicBool>,
+    window: isize,
     _tray: TrayIcon,
     locator: Option<crate::locator::Locator>,
     highlight_editor: crate::highlight_ui::Editor,
@@ -65,13 +66,7 @@ impl CursorFinder {
                 }
                 context.request_repaint();
             } else if event.id == exit_id {
-                exit_signal.store(true, Ordering::Release);
-                context.send_viewport_cmd(ViewportCommand::Close);
-                context.request_repaint();
-                unsafe {
-                    PostMessageW(window as _, WM_CLOSE, 0, 0);
-                    PostMessageW(window as _, WM_PAINT, 0, 0);
-                }
+                request_quit(&context, &exit_signal, window);
             }
         })));
 
@@ -102,6 +97,7 @@ impl CursorFinder {
             settings,
             error,
             exiting,
+            window,
             _tray: tray,
             locator,
             highlight_editor: crate::highlight_ui::Editor::default(),
@@ -199,8 +195,14 @@ impl eframe::App for CursorFinder {
                     crate::design::github_link(ui);
                     ui.label(RichText::new(version).size(12.0).weak());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::design::action_button(ui, "Close").clicked() {
-                            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                        match crate::design::split_close_button(ui) {
+                            crate::design::CloseAction::Hide => {
+                                ctx.send_viewport_cmd(ViewportCommand::Visible(false))
+                            }
+                            crate::design::CloseAction::Quit => {
+                                request_quit(ctx, &self.exiting, self.window)
+                            }
+                            crate::design::CloseAction::None => {}
                         }
                     });
                 });
@@ -341,5 +343,15 @@ fn version_label() -> String {
     #[cfg(not(debug_assertions))]
     {
         format!("v{}", env!("CARGO_PKG_VERSION"))
+    }
+}
+
+fn request_quit(ctx: &egui::Context, exiting: &AtomicBool, window: isize) {
+    exiting.store(true, Ordering::Release);
+    ctx.send_viewport_cmd(ViewportCommand::Close);
+    ctx.request_repaint();
+    unsafe {
+        PostMessageW(window as _, WM_CLOSE, 0, 0);
+        PostMessageW(window as _, WM_PAINT, 0, 0);
     }
 }

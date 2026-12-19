@@ -105,7 +105,7 @@ impl Default for Highlight {
         Self {
             diameter: 164,
             duration_ms: 750,
-            rings: 1,
+            rings: 3,
             color: [90, 220, 255],
             presses: 3,
             interval_ms: 650,

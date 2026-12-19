@@ -19,6 +19,13 @@ fn key_label(key: u32) -> String {
         0x12 => "Alt".into(),
         0x10 => "Shift".into(),
         0x5B | 0x5C => "Win".into(),
+        0x08 => "Backspace".into(),
+        0x2E => "Delete".into(),
+        0x2D => "Insert".into(),
+        0x25 => "Left".into(),
+        0x26 => "Up".into(),
+        0x27 => "Right".into(),
+        0x28 => "Down".into(),
         0x20 => "Space".into(),
         0x09 => "Tab".into(),
         0x0D => "Enter".into(),
@@ -50,9 +57,10 @@ fn slider(
     default: u32,
 ) {
     ui.label(label);
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().slider_width = (ui.available_width() - 150.0).clamp(35.0, 200.0);
         ui.add(egui::Slider::new(value, range));
-        if crate::design::button(ui, "Reset")
+        if crate::design::compact_reset(ui)
             .on_hover_text(format!("Reset {label}"))
             .clicked()
         {
@@ -60,7 +68,6 @@ fn slider(
         }
     });
 }
-
 impl Editor {
     fn cancel(&mut self, locator: Option<&Locator>) {
         self.recording = None;
@@ -102,15 +109,21 @@ impl Editor {
         }
         let before = settings.highlight.clone();
         let fill = ui.visuals().window_fill;
+        let card_width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
         ui.columns(2, |columns| {
             egui::Frame::new().fill(fill).corner_radius(14).inner_margin(14).show(&mut columns[0], |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_width((card_width - 28.0).max(0.0));
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                let mut clip = ui.clip_rect();
+                clip.max.x = clip.max.x.min(ui.max_rect().right());
+                ui.set_clip_rect(clip);
                 ui.set_min_height(160.0);
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
                 ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
                 ui.spacing_mut().interact_size.y = 26.0;
                 ui.horizontal(|ui| {
-                    card_icon(ui, "Ctrl");
+                    let badge = if settings.highlight.trigger == Trigger::CtrlTaps { key_label(settings.highlight.repeat_key) } else { "Keys".to_owned() };
+                    card_icon(ui, &badge);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let active = settings.ctrl_highlight;
                         let color = if active { Color32::from_rgb(73, 195, 120) } else { ui.visuals().weak_text_color() };
@@ -124,63 +137,63 @@ impl Editor {
                 ui.label(RichText::new("Keyboard activation").size(17.0).strong());
                 ui.label(RichText::new("Highlight your pointer with repeated key presses or a hotkey.").weak());
                 ui.add_space(6.0);
+                assigned_trigger(ui, &settings.highlight);
             let expanded = egui::CollapsingHeader::new("Configure activation and effect").id_salt("keyboard-configuration").show(ui, |ui| {
                 ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 200.0);
-                let selected = match settings.highlight.trigger {
-                    Trigger::CtrlTaps => format!("{} × {}", key_label(settings.highlight.repeat_key), settings.highlight.presses),
-                    Trigger::Hotkey => hotkey_label(&settings.highlight.hotkey),
-                };
-                ui.label(RichText::new(format!("Selected: {selected}")).strong());
                 ui.horizontal_wrapped(|ui| {
-                    if crate::design::button(ui, "Repeated key").clicked() { settings.highlight.trigger = Trigger::CtrlTaps; }
-                    if crate::design::button(ui, "Hotkey combination").clicked() { settings.highlight.trigger = Trigger::Hotkey; }
-                    if crate::design::button(ui, "Reset activation").clicked() {
-                        let defaults = Highlight::default();
-                        settings.highlight.trigger = defaults.trigger;
-                        settings.highlight.repeat_key = defaults.repeat_key;
-                        settings.highlight.presses = defaults.presses;
-                        settings.highlight.interval_ms = defaults.interval_ms;
-                        settings.highlight.hotkey = defaults.hotkey;
-                        self.cancel(locator);
-                    }
+                    if crate::design::mode_button(ui, "Repeated key", settings.highlight.trigger == Trigger::CtrlTaps).clicked() { settings.highlight.trigger = Trigger::CtrlTaps; }
+                    if crate::design::mode_button(ui, "Hotkey combination", settings.highlight.trigger == Trigger::Hotkey).clicked() { settings.highlight.trigger = Trigger::Hotkey; }
                 });
                 if settings.highlight.trigger == Trigger::CtrlTaps {
+                    ui.label(RichText::new("Repeated key").strong());
                     ui.horizontal_wrapped(|ui| {
-                        egui::ComboBox::from_id_salt("repeat-key").selected_text(key_label(settings.highlight.repeat_key)).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("repeat-key").width(110.0).selected_text(key_label(settings.highlight.repeat_key)).show_ui(ui, |ui| {
                             for key in [0x11, 0x12, 0x10, 0x20, 0x70, 0x71, 0x72, 0x73] { ui.selectable_value(&mut settings.highlight.repeat_key, key, key_label(key)); }
                         });
-                        if crate::design::button(ui, "Reset key").clicked() { settings.highlight.repeat_key = 0x11; }
-                        ui.label("Presses"); ui.add(egui::Slider::new(&mut settings.highlight.presses, 2..=6));
-                        if crate::design::button(ui, "Reset presses").clicked() { settings.highlight.presses = 3; }
+                        if crate::design::compact_reset(ui).on_hover_text("Reset key").clicked() { settings.highlight.repeat_key = 0x11; }
+                    });
+                    self.record_button(ui, locator, Trigger::CtrlTaps);
+                    ui.label("Presses");
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().slider_width = (ui.available_width() - 150.0).clamp(35.0, 200.0);
+                        ui.add(egui::Slider::new(&mut settings.highlight.presses, 2..=6));
+                        if crate::design::compact_reset(ui).on_hover_text("Reset presses").clicked() { settings.highlight.presses = 3; }
                     });
                     slider(ui, &mut settings.highlight.interval_ms, 250..=2000, "Time window (ms)", 650);
+                } else {
+                    ui.label(RichText::new("Hotkey combination").strong());
+                    ui.horizontal_wrapped(|ui| {
+                        egui::ComboBox::from_id_salt("hotkey-combination").width(170.0).selected_text(hotkey_label(&settings.highlight.hotkey)).show_ui(ui, |ui| {
+                            for keys in [
+                                vec![0x11, 0x12],
+                                vec![0x10, 0x11, 0x12],
+                                vec![0x10, 0x11],
+                                vec![0x10, 0x12],
+                                vec![0x10, 0x11, 0x46],
+                                vec![0x12, 0x71],
+                            ] {
+                                let label = hotkey_label(&keys);
+                                if ui.selectable_value(&mut settings.highlight.hotkey, keys, label).clicked() { self.cancel(locator); }
+                            }
+                        });
+                        if crate::design::compact_reset(ui).on_hover_text("Reset hotkey").clicked() { settings.highlight.hotkey = Highlight::default().hotkey; self.cancel(locator); }
+                    });
+                    self.record_button(ui, locator, Trigger::Hotkey);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(locator.is_some(), crate::design::ThemedButton::new(if self.recording.is_some() { "Cancel recording" } else if settings.highlight.trigger == Trigger::CtrlTaps { "Record repeated key" } else { "Record hotkey" })).clicked() {
-                        if self.recording.is_some() { self.cancel(locator); }
-                        else { self.recording = Some(settings.highlight.trigger); self.notice = None; if let Some(locator) = locator { locator.record(true); } }
-                    }
-                    if settings.highlight.trigger == Trigger::Hotkey {
-                        if crate::design::button(ui, "Reset hotkey").clicked() { settings.highlight.hotkey = Highlight::default().hotkey; self.cancel(locator); }
-                        for (label, keys) in [("Ctrl + Alt", vec![0x11, 0x12]), ("Ctrl + Alt + Shift", vec![0x10, 0x11, 0x12])] {
-                            if crate::design::button(ui, label).clicked() { settings.highlight.hotkey = keys; self.cancel(locator); }
-                        }
-                    }
-                });
                 if self.recording.is_some() { ui.label(RichText::new("Recording: press your key(s), then release all keys.").strong()); }
                 if let Some(notice) = &self.notice { ui.label(notice); }
                 ui.weak("Keys are passed through to other apps. Avoid shortcuts already in use.");
                 ui.add_space(4.0);
                 slider(ui, &mut settings.highlight.diameter, 48..=400, "Size (px)", 164);
                 slider(ui, &mut settings.highlight.duration_ms, 200..=3000, "Duration (ms)", 750);
-                slider(ui, &mut settings.highlight.rings, 1..=10, "Rings", 1);
+                slider(ui, &mut settings.highlight.rings, 1..=10, "Rings", Highlight::default().rings);
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Color presets");
                     egui::ComboBox::from_id_salt("color-presets").selected_text(self.preset.unwrap_or("Choose preset")).show_ui(ui, |ui| {
                     for (name, colors) in [
                         ("Rainbow", vec![[255,70,80], [255,150,50], [255,225,60], [80,220,110], [60,190,255], [95,100,255], [205,80,240]]),
                         ("Ocean", vec![[40,130,255], [50,220,230], [140,245,255]]),
-                        ("Sunset", vec![[255,95,80], [255,170,55], [220,70,180]]),
+                        ("Blossom", vec![[255,180,210], [245,105,170], [195,155,240]]),
                         ("Ice", vec![[235,250,255], [100,220,255], [100,150,255]]),
                         ("Forest", vec![[40,170,100], [140,225,85], [225,245,130]]),
                         ("Neon", vec![[255,45,190], [85,255,170], [120,85,255]]),
@@ -198,12 +211,12 @@ impl Editor {
                 });
                 let config = &mut settings.highlight;
                 while config.ring_colors.len() < config.rings as usize { config.ring_colors.push(config.color); }
-                let groups = ((ui.available_width() / 215.0).floor() as usize).clamp(1, 3);
-                egui::Grid::new("ring-color-grid").num_columns(groups * 3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
+                let groups = if ui.available_width() >= 344.0 { 2 } else { 1 };
+                egui::Grid::new("ring-color-grid").min_col_width(0.0).num_columns(groups * 3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
                     for index in 0..config.rings as usize {
 
                             ui.add(egui::Label::new(format!("Ring {}", index + 1)).wrap_mode(egui::TextWrapMode::Extend));
-                            if ui.push_id(("ring", index), |ui| ui.color_edit_button_srgb(&mut config.ring_colors[index])).inner.changed() { self.preset = None; }
+                            if ui.push_id(("ring", index), |ui| crate::color_picker::edit(ui, &mut config.ring_colors[index])).inner.changed() { self.preset = None; }
                             if crate::design::compact_reset(ui).clicked() { config.ring_colors[index] = Highlight::default().color; self.preset = None; }
 
                         if (index + 1) % groups == 0 { ui.end_row(); }
@@ -220,7 +233,11 @@ impl Editor {
             if expanded.body_response.is_none() && self.recording.is_some() { self.cancel(locator); }
             });
             egui::Frame::new().fill(fill).corner_radius(14).inner_margin(14).show(&mut columns[1], |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_width((card_width - 28.0).max(0.0));
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                let mut clip = ui.clip_rect();
+                clip.max.x = clip.max.x.min(ui.max_rect().right());
+                ui.set_clip_rect(clip);
                 ui.set_min_height(160.0);
                 card_icon(ui, "~");
                 ui.add_space(6.0);
@@ -238,6 +255,29 @@ impl Editor {
         }
     }
 
+    fn record_button(&mut self, ui: &mut egui::Ui, locator: Option<&Locator>, mode: Trigger) {
+        let label = if self.recording.is_some() {
+            "Cancel recording"
+        } else if mode == Trigger::CtrlTaps {
+            "Record repeated key"
+        } else {
+            "Record hotkey"
+        };
+        if ui
+            .add_enabled(locator.is_some(), crate::design::ThemedButton::new(label))
+            .clicked()
+        {
+            if self.recording.is_some() {
+                self.cancel(locator);
+            } else {
+                self.recording = Some(mode);
+                self.notice = None;
+                if let Some(locator) = locator {
+                    locator.record(true);
+                }
+            }
+        }
+    }
     fn preview(&mut self, ui: &mut egui::Ui, config: &Highlight, now: f64) {
         let (rect, _) = ui.allocate_exact_size(
             egui::vec2(ui.available_width().min(190.0), 90.0),
@@ -305,4 +345,42 @@ fn card_icon(ui: &mut egui::Ui, label: &str) {
         egui::FontId::proportional(14.0),
         color,
     );
+}
+
+fn assigned_trigger(ui: &mut egui::Ui, config: &Highlight) {
+    ui.label(
+        RichText::new(if config.trigger == Trigger::CtrlTaps {
+            "Assigned key"
+        } else {
+            "Assigned hotkey"
+        })
+        .size(12.0)
+        .weak(),
+    );
+    let labels: Vec<String> = match config.trigger {
+        Trigger::CtrlTaps => vec![key_label(config.repeat_key)],
+        Trigger::Hotkey => hotkey_label(&config.hotkey)
+            .split(" + ")
+            .map(str::to_owned)
+            .collect(),
+    };
+    ui.horizontal_wrapped(|ui| {
+        for (index, label) in labels.iter().enumerate() {
+            if index > 0 {
+                ui.label("+");
+            }
+            egui::Frame::new()
+                .fill(ui.visuals().widgets.inactive.bg_fill)
+                .stroke(Stroke::new(1.0_f32, ui.visuals().hyperlink_color))
+                .corner_radius(5)
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.label(RichText::new(label).strong());
+                });
+        }
+        if config.trigger == Trigger::CtrlTaps {
+            ui.label(RichText::new(format!("× {} presses", config.presses)).strong());
+        }
+    });
+    ui.add_space(6.0);
 }

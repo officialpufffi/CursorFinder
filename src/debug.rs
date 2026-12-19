@@ -7,6 +7,8 @@ struct DebugOptions {
     show_window_size: bool,
     size_window: bool,
     colors_window: bool,
+    focus_size: bool,
+    focus_colors: bool,
     custom_colors: bool,
     style_color: Color32,
     clipboard_error: Option<String>,
@@ -31,6 +33,8 @@ fn options(ctx: &egui::Context) -> DebugOptions {
                 show_window_size: false,
                 size_window: false,
                 colors_window: false,
+                focus_size: false,
+                focus_colors: false,
                 custom_colors: false,
                 clipboard_error: None,
                 style_color: Color32::from_rgb(80, 153, 241),
@@ -106,10 +110,12 @@ pub fn menu(ui: &mut egui::Ui) {
         ui.separator();
         if ui.button("Window size...").clicked() {
             state.size_window = true;
+            state.focus_size = true;
             ui.close_menu();
         }
         if ui.button("Colors...").clicked() {
             state.colors_window = true;
+            state.focus_colors = true;
             ui.close_menu();
         }
     });
@@ -205,6 +211,10 @@ pub fn panels(ctx: &egui::Context) {
         ui.weak("Press Esc in Settings to exit fullscreen.");
     });
     state.size_window = size_open;
+    if state.focus_size && size_open {
+        reveal(ctx, "Window size");
+    }
+    state.focus_size = false;
 
     let mut colors_open = state.colors_window;
     debug_window(ctx, "Colors", &mut colors_open, [380.0, 650.0], |ui| {
@@ -258,6 +268,10 @@ pub fn panels(ctx: &egui::Context) {
         }
     });
     state.colors_window = colors_open;
+    if state.focus_colors && colors_open {
+        reveal(ctx, "Colors");
+    }
+    state.focus_colors = false;
     if state.show_window_size {
         if let Some(rect) = ctx.input(|input| input.viewport().inner_rect) {
             let screen = ctx.screen_rect();
@@ -523,7 +537,7 @@ fn debug_window(
             .with_inner_size(size)
             .with_min_inner_size([280.0, 180.0])
             .with_resizable(true)
-            .with_taskbar(false),
+            .with_taskbar(true),
         |child, class| {
             if class == egui::ViewportClass::Embedded {
                 egui::Window::new(title)
@@ -542,4 +556,12 @@ fn debug_window(
             }
         },
     );
+}
+
+fn reveal(ctx: &egui::Context, title: &str) {
+    let id = egui::ViewportId::from_hash_of(("debug-window", title));
+    ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Minimized(false));
+    ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
+    ctx.request_repaint_of(id);
 }

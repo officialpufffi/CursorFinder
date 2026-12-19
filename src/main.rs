@@ -2,6 +2,8 @@
 
 #[cfg(windows)]
 mod app;
+#[cfg(windows)]
+mod color_picker;
 #[cfg(all(windows, debug_assertions))]
 mod debug;
 #[cfg(windows)]
