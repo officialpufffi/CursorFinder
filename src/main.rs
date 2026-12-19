@@ -9,6 +9,8 @@ mod debug;
 #[cfg(windows)]
 mod design;
 #[cfg(windows)]
+mod effect_preview;
+#[cfg(windows)]
 mod effect_shapes;
 #[cfg(windows)]
 mod highlight_ui;
@@ -18,6 +20,8 @@ mod instance;
 mod locator;
 #[cfg(windows)]
 mod settings;
+#[cfg(windows)]
+mod shake;
 
 #[cfg(windows)]
 const DEFAULT_WINDOW_SIZE: [f32; 2] = [900.0, 650.0];

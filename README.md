@@ -1,37 +1,34 @@
 # CursorFinder
 
-A small Windows utility written in Rust to help you find your mouse pointer.
+Lost your mouse pointer? CursorFinder brings it back into view with a keyboard shortcut or a quick shake of the mouse. A small Windows utility written in Rust, currently in development.
 
-Currently in early development. Press Ctrl three times quickly to show a brief glowing ring around the pointer. Shake detection is still planned.
+## Getting started
 
-## Usage
+Run `CursorFinder.exe`. It stays in the system tray, without a permanent taskbar icon. Right-click its tray icon and choose **Settings** to make it your own.
 
-Start `CursorFinder.exe`, then right-click its system tray icon:
+- **Keyboard activation:** press Ctrl three times by default, or choose another repeated key or a custom hotkey.
+- **Shake to find:** move the mouse back and forth or in circles to activate your chosen effect. Sensitivity is adjustable.
 
-- **Settings** opens the settings window.
-- **Quit** closes the application.
+Both offer **Pulse / Ripple**, **Spotlight**, **Crosshair**, **Orbit**, **Focus brackets**, **Magnify**, **Halo**, and **Trail**. Adjust colors, sizes, and timing, and watch the animated previews. Keyboard and shake settings are saved separately.
 
-Closing the settings window keeps the app running in the tray.
-To quit from Settings, open the arrow next to **Close** and choose **Quit CursorFinder**.
+Magnify enlarges your current cursor, keeping its shape and colors. Keep shaking to grow it further; after a pause, it shrinks back. Effects stop when Windows hides the pointer.
 
-Expand Keyboard activation in Settings to adjust the effect and see a compact preview. Choose a repeated key or record a custom hotkey, including modifier-only combinations such as Ctrl+Alt+Shift. Up to ten rings can have individual colors, with color presets.
+Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray menu or **Quit CursorFinder** under the arrow next to the window's **Close** button.
 
-Choose **Pulse**, **Spotlight**, **Crosshair**, **Orbit**, or **Focus brackets**. Spotlight offers adjustable clear-area size, dimming, and edge softness. Crosshair offers color, opacity, thickness, cursor gap, and limited or full-screen lines. Orbit adds 1 to 10 circling points with adjustable speed, trail, and size. Pulse and Orbit share individual colors and presets. Focus brackets draw rounded corners moving toward the pointer, with adjustable size, travel, width, and color. Each effect has a preview and individual reset controls. The default duration is 1000 ms.
+Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 
-Holding Ctrl does not count as repeated presses. Custom hotkeys are not reserved, so other applications may also respond to them.
+## Settings
 
-The highlight is only shown while the Windows mouse pointer is visible, and stops if the pointer is hidden.
-
-Settings are saved in `%LOCALAPPDATA%\CursorFinder\`. Launch with `--portable` to save them next to the executable instead.
+Settings are saved in `%LOCALAPPDATA%\CursorFinder\settings.json`. Launch with `--portable` to keep them next to the executable instead.
 
 ## Building
 
-Requires Windows, PowerShell, Git, Rust with the MSVC toolchain, and the MSVC C++ tools with the Windows SDK (from Visual Studio or the standalone Build Tools).
+Requires Windows, PowerShell, Git, Rust with the MSVC toolchain, and the Visual Studio C++ Build Tools with the Windows SDK.
 
 ```powershell
 .\build.ps1                         # Development build
 .\build.ps1 -Release                # Release build
-.\build.ps1 -Release -IncludeSource # Also include a source archive
+.\build.ps1 -Release -IncludeSource # Include a source archive
 ```
 
-Builds are saved under `builds/development/<version>/` or `builds/release/<version>/`.
+Builds are organized under `builds/development/<version>/` and `builds/release/<version>/`.

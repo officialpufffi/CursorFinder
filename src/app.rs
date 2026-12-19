@@ -77,6 +77,7 @@ impl CursorFinder {
         let locator = match crate::locator::Locator::start(
             settings.ctrl_highlight,
             settings.highlight.clone(),
+            settings.shake.clone(),
             cc.egui_ctx.clone(),
             window,
         ) {
@@ -127,6 +128,7 @@ impl eframe::App for CursorFinder {
                 self.error = Some(error);
             }
         }
+        let previous_shake = self.settings.shake.clone();
         let previous_ctrl = self.settings.ctrl_highlight;
         let previous_highlight = self.settings.highlight.clone();
         let theme_progress = crate::design::animate_palette(ctx);
@@ -230,11 +232,7 @@ impl eframe::App for CursorFinder {
                         self.highlight_editor
                             .show(ui, &mut self.settings, self.locator.as_ref());
                         ui.add_space(12.0);
-                        ui.label(
-                            RichText::new("Development preview · Shake detection is coming soon.")
-                                .size(12.0)
-                                .weak(),
-                        );
+                        ui.label(RichText::new("Development preview").size(12.0).weak());
                         ui.add_space(12.0);
                         ui.label(
                             RichText::new(
@@ -260,11 +258,13 @@ impl eframe::App for CursorFinder {
         let _ = (header_panel, footer_panel, content_panel);
         if previous_ctrl != self.settings.ctrl_highlight
             || previous_highlight != self.settings.highlight
+            || previous_shake != self.settings.shake
         {
             if let Some(locator) = &self.locator {
                 locator.configure(
                     self.settings.ctrl_highlight,
                     self.settings.highlight.clone(),
+                    self.settings.shake.clone(),
                 );
             }
             self.error = self.settings.save().err();

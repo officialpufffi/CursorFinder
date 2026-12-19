@@ -1,16 +1,22 @@
 use crate::{
     locator::Locator,
-    settings::{Effect, Highlight, Settings, Trigger},
+    settings::{Effect, EffectStyle, Highlight, Settings, Trigger},
 };
 use eframe::egui::{self, Color32, RichText, Stroke};
 
 #[derive(Default)]
 pub struct Editor {
     recording: Option<Trigger>,
+    collapse_keyboard: bool,
+    collapse_shake: bool,
     preview_started: Option<f64>,
     pulse: u64,
     notice: Option<String>,
     preset: Option<&'static str>,
+    trail_preset: Option<&'static str>,
+    shake_preset: Option<&'static str>,
+    shake_trail_preset: Option<&'static str>,
+    shake_preview_started: Option<f64>,
 }
 
 fn key_label(key: u32) -> String {
@@ -108,6 +114,7 @@ impl Editor {
             });
         }
         let before = settings.highlight.clone();
+        let before_shake = settings.shake.style.clone();
         let fill = ui.visuals().window_fill;
         let card_width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
         ui.columns(2, |columns| {
@@ -137,8 +144,10 @@ impl Editor {
                 ui.label(RichText::new("Keyboard activation").size(17.0).strong());
                 ui.label(RichText::new("Highlight your pointer with repeated key presses or a hotkey.").weak());
                 ui.add_space(6.0);
-                assigned_trigger(ui, &settings.highlight);
-            let expanded = egui::CollapsingHeader::new("Configure activation and effect").id_salt("keyboard-configuration").show(ui, |ui| {
+                ui.label(RichText::new(settings.highlight.effect.label()).strong());
+            let mut close_keyboard = false;
+            let keyboard_open = if std::mem::take(&mut self.collapse_keyboard) { Some(false) } else { None };
+            let expanded = egui::CollapsingHeader::new("Configure activation and effect").id_salt("keyboard-configuration").open(keyboard_open).show(ui, |ui| {
                 ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 200.0);
                 ui.horizontal_wrapped(|ui| {
                     if crate::design::mode_button(ui, "Repeated key", settings.highlight.trigger == Trigger::CtrlTaps).clicked() { settings.highlight.trigger = Trigger::CtrlTaps; }
@@ -184,75 +193,22 @@ impl Editor {
                 if let Some(notice) = &self.notice { ui.label(notice); }
                 ui.weak("Keys are passed through to other apps. Avoid shortcuts already in use.");
                 ui.add_space(4.0);
-                ui.label(RichText::new("Effect").strong());
-                egui::ComboBox::from_id_salt("locator-effect").selected_text(match settings.highlight.effect { Effect::Pulse => "Pulse", Effect::Spotlight => "Spotlight", Effect::Crosshair => "Crosshair", Effect::Orbit => "Orbit", Effect::FocusBrackets => "Focus brackets" }).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut settings.highlight.effect, Effect::Pulse, "Pulse");
-                    ui.selectable_value(&mut settings.highlight.effect, Effect::Spotlight, "Spotlight");
-                    ui.selectable_value(&mut settings.highlight.effect, Effect::Crosshair, "Crosshair");
-                    ui.selectable_value(&mut settings.highlight.effect, Effect::Orbit, "Orbit");
-                    ui.selectable_value(&mut settings.highlight.effect, Effect::FocusBrackets, "Focus brackets");
-                });
-                slider(ui, &mut settings.highlight.duration_ms, 200..=3000, "Duration (ms)", 1000);
-                if settings.highlight.effect == Effect::Pulse {
-                slider(ui, &mut settings.highlight.diameter, 48..=400, "Size (px)", 164);
-
-                slider(ui, &mut settings.highlight.rings, 1..=10, "Rings", Highlight::default().rings);
-                self.effect_colors(ui, &mut settings.highlight);
-                } else if settings.highlight.effect == Effect::Spotlight {
-                    slider(ui, &mut settings.highlight.spotlight_size, 80..=600, "Clear area size (px)", 240);
-                    slider(ui, &mut settings.highlight.dimming, 10..=90, "Dimming (%)", 60);
-                    slider(ui, &mut settings.highlight.softness, 0..=80, "Edge softness (px)", 24);
-                    if crate::design::button(ui, "Reset spotlight").clicked() {
-                        let defaults = Highlight::default();
-                        settings.highlight.spotlight_size = defaults.spotlight_size;
-                        settings.highlight.dimming = defaults.dimming;
-                        settings.highlight.softness = defaults.softness;
-                    }
-                } else if settings.highlight.effect == Effect::Orbit {
-                    slider(ui, &mut settings.highlight.orbit_radius, 20..=160, "Orbit radius (px)", 48);
-                    slider(ui, &mut settings.highlight.orbit_speed, 25..=300, "Speed (%; 100 = 1 turn/s)", 100);
-                    slider(ui, &mut settings.highlight.orbit_count, 1..=10, "Points", 3);
-                    slider(ui, &mut settings.highlight.orbit_dot_size, 4..=24, "Point size (px)", 10);
-                    slider(ui, &mut settings.highlight.orbit_trail, 0..=100, "Trail (%)", 45);
-                    self.effect_colors(ui, &mut settings.highlight);
-                } else if settings.highlight.effect == Effect::FocusBrackets {
-                    slider(ui, &mut settings.highlight.brackets_size, 32..=240, "Focus size (px)", 80);
-                    slider(ui, &mut settings.highlight.brackets_travel, 0..=120, "Inward travel (px)", 60);
-                    slider(ui, &mut settings.highlight.brackets_width, 1..=12, "Line width (px)", 4);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Bracket color");
-                        crate::color_picker::edit(ui, &mut settings.highlight.brackets_color);
-                        if crate::design::compact_reset(ui).clicked() { settings.highlight.brackets_color = Highlight::default().brackets_color; }
-                    });
-                } else {
-                    slider(ui, &mut settings.highlight.crosshair_width, 1..=12, "Line width (px)", 3);
-                    slider(ui, &mut settings.highlight.crosshair_gap, 0..=100, "Cursor gap (px)", 24);
-                    slider(ui, &mut settings.highlight.crosshair_opacity, 10..=100, "Opacity (%)", 90);
-                    ui.checkbox(&mut settings.highlight.crosshair_fullscreen, "Full screen lines");
-                    if !settings.highlight.crosshair_fullscreen { slider(ui, &mut settings.highlight.crosshair_length, 100..=1600, "Line length (px)", 400); }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("Line color");
-                        crate::color_picker::edit(ui, &mut settings.highlight.crosshair_color);
-                        if crate::design::compact_reset(ui).clicked() { settings.highlight.crosshair_color = Highlight::default().crosshair_color; }
-                    });
-                    if crate::design::button(ui, "Reset crosshair").clicked() {
-                        let defaults = Highlight::default();
-                        settings.highlight.crosshair_width = defaults.crosshair_width;
-                        settings.highlight.crosshair_gap = defaults.crosshair_gap;
-                        settings.highlight.crosshair_opacity = defaults.crosshair_opacity;
-                        settings.highlight.crosshair_fullscreen = defaults.crosshair_fullscreen;
-                        settings.highlight.crosshair_length = defaults.crosshair_length;
-                        settings.highlight.crosshair_color = defaults.crosshair_color;
-                    }
-                }
+                ui.push_id("keyboard-effects", |ui| self.effect_options(ui, &mut settings.highlight.style, false));
                 ui.horizontal_wrapped(|ui| {
-                    if crate::design::button(ui, "Preview").clicked() { self.preview_started = Some(now); }
                     if ui.add_enabled(locator.is_some() && settings.ctrl_highlight, crate::design::ThemedButton::new("Test at cursor")).clicked() { if let Some(locator) = locator { locator.preview(); } }
                 });
                 if settings.highlight != before { self.preview_started = Some(now); }
                 self.preview(ui, &settings.highlight, now);
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::design::button(ui, "Close  \u{2191}").clicked() { close_keyboard = true; }
+                });
+});
 
             });
+            if close_keyboard { self.collapse_keyboard = true; ui.ctx().request_repaint(); self.cancel(locator); }
+            if expanded.body_response.is_none() { self.preview_started = None; }
             if expanded.body_response.is_none() && self.recording.is_some() { self.cancel(locator); }
             });
             egui::Frame::new().fill(fill).corner_radius(14).inner_margin(14).show(&mut columns[1], |ui| {
@@ -262,12 +218,51 @@ impl Editor {
                 clip.max.x = clip.max.x.min(ui.max_rect().right());
                 ui.set_clip_rect(clip);
                 ui.set_min_height(160.0);
-                card_icon(ui, "~");
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+                ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
+                ui.spacing_mut().interact_size.y = 26.0;
+                ui.horizontal(|ui| {
+                    card_icon(ui, "~");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let active = settings.shake.enabled;
+                        let color = if active { Color32::from_rgb(73, 195, 120) } else { ui.visuals().weak_text_color() };
+                        ui.scope(|ui| {
+                            ui.visuals_mut().selection.bg_fill = Color32::from_rgb(31, 110, 67);
+                            ui.add_enabled(locator.is_some(), egui::Checkbox::new(&mut settings.shake.enabled, RichText::new(if active { "Enabled" } else { "Disabled" }).color(color)));
+                        });
+                    });
+                });
                 ui.add_space(6.0);
                 ui.label(RichText::new("Shake to find").size(17.0).strong());
-                ui.label(RichText::new("Enlarge the pointer with a quick shake.").weak());
+                ui.label(RichText::new("Move your mouse back and forth or in circles to find it.").weak());
                 ui.add_space(6.0);
-                ui.label(RichText::new("Coming soon").weak());
+                ui.label(RichText::new(settings.shake.effect.label()).strong());
+                let mut close_shake = false;
+                let shake_open = if std::mem::take(&mut self.collapse_shake) { Some(false) } else { None };
+                let shake_expanded = egui::CollapsingHeader::new("Configure detection and effect").id_salt("shake-configuration").open(shake_open).show(ui, |ui| {
+                    ui.label(RichText::new("Shake detection").strong());
+                    slider(ui, &mut settings.shake.sensitivity, 1..=100, "Sensitivity (%)", 65);
+                    ui.label(RichText::new("Higher sensitivity needs smaller movements.").small().weak());
+                    slider(ui, &mut settings.shake.reversals, 2..=10, "Direction changes", 5);
+                    slider(ui, &mut settings.shake.interval_ms, 250..=2000, "Time per direction change (ms)", 500);
+                    ui.add_space(4.0);
+                    ui.push_id("shake-effects", |ui| self.effect_options(ui, &mut settings.shake.style, true));
+                    if ui.add_enabled(locator.is_some() && settings.shake.enabled, crate::design::ThemedButton::new("Test at cursor")).clicked() {
+                        if let Some(locator) = locator { locator.preview_shake(); }
+                    }
+                    if settings.shake.style != before_shake { self.shake_preview_started = Some(now); }
+                    let started = *self.shake_preview_started.get_or_insert(now);
+                    crate::effect_preview::show(ui, &settings.shake.style, (now - started) as f32, true);
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::design::button(ui, "Close  \u{2191}").clicked() { close_shake = true; }
+                    });
+});
+                });
+                if close_shake { self.collapse_shake = true; ui.ctx().request_repaint(); }
+                if shake_expanded.body_response.is_none() { self.shake_preview_started = None; }
+
             });
         });
         if self
@@ -301,15 +296,254 @@ impl Editor {
             }
         }
     }
-    fn effect_colors(&mut self, ui: &mut egui::Ui, config: &mut Highlight) {
+    fn effect_options(&mut self, ui: &mut egui::Ui, config: &mut EffectStyle, shake: bool) {
+        ui.label(RichText::new("Effect").strong());
+        egui::ComboBox::from_id_salt("effect")
+            .selected_text(config.effect.label())
+            .show_ui(ui, |ui| {
+                for effect in Effect::ALL {
+                    ui.selectable_value(&mut config.effect, effect, effect.label());
+                }
+            });
+        slider(
+            ui,
+            &mut config.duration_ms,
+            if shake { 300..=3000 } else { 200..=3000 },
+            if shake {
+                "Hold after shaking (ms)"
+            } else {
+                "Duration (ms)"
+            },
+            1000,
+        );
+        if config.effect == Effect::Pulse {
+            slider(ui, &mut config.diameter, 48..=400, "Size (px)", 164);
+
+            slider(
+                ui,
+                &mut config.rings,
+                1..=10,
+                "Rings",
+                Highlight::default().rings,
+            );
+            if shake {
+                slider(
+                    ui,
+                    &mut config.cycle_ms,
+                    200..=3000,
+                    "Cycle duration (ms)",
+                    1000,
+                );
+            }
+            self.effect_colors(ui, config, shake);
+        } else if config.effect == Effect::Spotlight {
+            slider(
+                ui,
+                &mut config.spotlight_size,
+                80..=600,
+                "Clear area size (px)",
+                240,
+            );
+            slider(ui, &mut config.dimming, 10..=90, "Dimming (%)", 60);
+            slider(ui, &mut config.softness, 0..=80, "Edge softness (px)", 24);
+            if crate::design::button(ui, "Reset spotlight").clicked() {
+                let defaults = Highlight::default();
+                config.spotlight_size = defaults.spotlight_size;
+                config.dimming = defaults.dimming;
+                config.softness = defaults.softness;
+            }
+        } else if config.effect == Effect::Orbit {
+            slider(
+                ui,
+                &mut config.orbit_radius,
+                20..=160,
+                "Orbit radius (px)",
+                48,
+            );
+            slider(
+                ui,
+                &mut config.orbit_speed,
+                25..=300,
+                "Speed (%; 100 = 1 turn/s)",
+                100,
+            );
+            slider(ui, &mut config.orbit_count, 1..=10, "Points", 3);
+            slider(
+                ui,
+                &mut config.orbit_dot_size,
+                4..=24,
+                "Point size (px)",
+                10,
+            );
+            slider(ui, &mut config.orbit_trail, 0..=100, "Trail (%)", 45);
+            self.effect_colors(ui, config, shake);
+        } else if config.effect == Effect::FocusBrackets {
+            slider(
+                ui,
+                &mut config.brackets_size,
+                32..=240,
+                "Focus size (px)",
+                80,
+            );
+            slider(
+                ui,
+                &mut config.brackets_travel,
+                0..=120,
+                "Inward travel (px)",
+                60,
+            );
+            slider(ui, &mut config.brackets_width, 1..=12, "Line width (px)", 4);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Bracket color");
+                crate::color_picker::edit(ui, &mut config.brackets_color);
+                if crate::design::compact_reset(ui).clicked() {
+                    config.brackets_color = Highlight::default().brackets_color;
+                }
+            });
+        } else if config.effect == Effect::Magnify {
+            slider(
+                ui,
+                &mut config.scale_percent,
+                125..=6000,
+                "Maximum cursor size (%)",
+                800,
+            );
+            slider(
+                ui,
+                &mut config.growth_ms,
+                300..=8000,
+                "Time to maximum size (ms)",
+                1800,
+            );
+            ui.label(
+                RichText::new("Uses your current Windows cursor.")
+                    .small()
+                    .weak(),
+            );
+        } else if config.effect == Effect::Halo {
+            slider(ui, &mut config.halo_size, 48..=500, "Size (px)", 160);
+            slider(ui, &mut config.halo_softness, 5..=100, "Softness (%)", 60);
+            slider(ui, &mut config.halo_opacity, 10..=100, "Brightness (%)", 65);
+            slider(
+                ui,
+                &mut config.halo_motion,
+                0..=100,
+                "Motion response (%)",
+                75,
+            );
+            single_color(ui, "Halo color", &mut config.halo_color, [90, 220, 255]);
+        } else if config.effect == Effect::Trail {
+            slider(ui, &mut config.trail_width, 2..=40, "Width (px)", 10);
+            slider(ui, &mut config.trail_length, 100..=1600, "Length (px)", 600);
+            slider(
+                ui,
+                &mut config.trail_fade_ms,
+                100..=2000,
+                "Fade time (ms)",
+                700,
+            );
+            slider(ui, &mut config.trail_opacity, 10..=100, "Opacity (%)", 85);
+            slider(ui, &mut config.trail_colors_count, 1..=10, "Colors", 3);
+            let preset = if shake {
+                &mut self.shake_trail_preset
+            } else {
+                &mut self.trail_preset
+            };
+            Self::palette(
+                ui,
+                &mut config.trail_colors,
+                &mut config.trail_color,
+                &mut config.trail_colors_count,
+                preset,
+                "Color",
+            );
+        } else {
+            slider(
+                ui,
+                &mut config.crosshair_width,
+                1..=12,
+                "Line width (px)",
+                3,
+            );
+            slider(
+                ui,
+                &mut config.crosshair_gap,
+                0..=100,
+                "Cursor gap (px)",
+                24,
+            );
+            slider(
+                ui,
+                &mut config.crosshair_opacity,
+                10..=100,
+                "Opacity (%)",
+                90,
+            );
+            ui.checkbox(&mut config.crosshair_fullscreen, "Full screen lines");
+            if !config.crosshair_fullscreen {
+                slider(
+                    ui,
+                    &mut config.crosshair_length,
+                    100..=1600,
+                    "Line length (px)",
+                    400,
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Line color");
+                crate::color_picker::edit(ui, &mut config.crosshair_color);
+                if crate::design::compact_reset(ui).clicked() {
+                    config.crosshair_color = Highlight::default().crosshair_color;
+                }
+            });
+            if crate::design::button(ui, "Reset crosshair").clicked() {
+                let defaults = Highlight::default();
+                config.crosshair_width = defaults.crosshair_width;
+                config.crosshair_gap = defaults.crosshair_gap;
+                config.crosshair_opacity = defaults.crosshair_opacity;
+                config.crosshair_fullscreen = defaults.crosshair_fullscreen;
+                config.crosshair_length = defaults.crosshair_length;
+                config.crosshair_color = defaults.crosshair_color;
+            }
+        }
+    }
+    fn effect_colors(&mut self, ui: &mut egui::Ui, config: &mut EffectStyle, shake: bool) {
         let orbit = config.effect == Effect::Orbit;
-        let count = |config: &Highlight| if orbit { config.orbit_count } else { config.rings } as usize;
+        let count = if orbit {
+            &mut config.orbit_count
+        } else {
+            &mut config.rings
+        };
+        ui.push_id("keyboard-colors", |ui| {
+            Self::palette(
+                ui,
+                &mut config.ring_colors,
+                &mut config.color,
+                count,
+                if shake {
+                    &mut self.shake_preset
+                } else {
+                    &mut self.preset
+                },
+                if orbit { "Point" } else { "Ring" },
+            )
+        });
+    }
+
+    fn palette(
+        ui: &mut egui::Ui,
+        colors: &mut Vec<[u8; 3]>,
+        fallback: &mut [u8; 3],
+        count: &mut u32,
+        preset: &mut Option<&'static str>,
+        noun: &str,
+    ) {
         ui.horizontal_wrapped(|ui| {
             ui.label("Color presets");
             egui::ComboBox::from_id_salt("color-presets")
-                .selected_text(self.preset.unwrap_or("Choose preset"))
+                .selected_text(preset.unwrap_or("Choose preset"))
                 .show_ui(ui, |ui| {
-                    for (name, colors) in [
+                    for (name, palette) in [
                         (
                             "Rainbow",
                             vec![
@@ -341,30 +575,24 @@ impl Editor {
                         ("Neon", vec![[255, 45, 190], [85, 255, 170], [120, 85, 255]]),
                         ("Fire", vec![[255, 55, 35], [255, 140, 25], [255, 225, 100]]),
                     ] {
-                        if ui
-                            .selectable_label(self.preset == Some(name), name)
-                            .clicked()
-                        {
-                            self.preset = Some(name);
+                        if ui.selectable_label(*preset == Some(name), name).clicked() {
+                            *preset = Some(name);
                             ui.close_menu();
-                            if orbit {
-                                config.orbit_count = colors.len() as u32;
-                            } else {
-                                config.rings = colors.len() as u32;
-                            }
-                            config.ring_colors =
-                                (0..10).map(|index| colors[index % colors.len()]).collect();
+                            *count = palette.len() as u32;
+                            *colors = (0..10)
+                                .map(|index| palette[index % palette.len()])
+                                .collect();
                         }
                     }
                 });
             if crate::design::button(ui, "Reset colors").clicked() {
-                config.color = Highlight::default().color;
-                config.ring_colors.clear();
-                self.preset = None;
+                *fallback = Highlight::default().color;
+                colors.clear();
+                *preset = None;
             }
         });
-        while config.ring_colors.len() < count(config) {
-            config.ring_colors.push(config.color);
+        while colors.len() < *count as usize {
+            colors.push(*fallback);
         }
         let groups = if ui.available_width() >= 344.0 { 2 } else { 1 };
         egui::Grid::new("ring-color-grid")
@@ -372,27 +600,23 @@ impl Editor {
             .num_columns(groups * 3)
             .spacing(egui::vec2(8.0, 6.0))
             .show(ui, |ui| {
-                for index in 0..count(config) {
+                for index in 0..*count as usize {
                     ui.add(
-                        egui::Label::new(format!(
-                            "{} {}",
-                            if orbit { "Point" } else { "Ring" },
-                            index + 1
-                        ))
-                        .wrap_mode(egui::TextWrapMode::Extend),
+                        egui::Label::new(format!("{} {}", noun, index + 1))
+                            .wrap_mode(egui::TextWrapMode::Extend),
                     );
                     if ui
                         .push_id(("ring", index), |ui| {
-                            crate::color_picker::edit(ui, &mut config.ring_colors[index])
+                            crate::color_picker::edit(ui, &mut colors[index])
                         })
                         .inner
                         .changed()
                     {
-                        self.preset = None;
+                        *preset = None;
                     }
                     if crate::design::compact_reset(ui).clicked() {
-                        config.ring_colors[index] = Highlight::default().color;
-                        self.preset = None;
+                        colors[index] = Highlight::default().color;
+                        *preset = None;
                     }
 
                     if (index + 1) % groups == 0 {
@@ -402,154 +626,8 @@ impl Editor {
             });
     }
     fn preview(&mut self, ui: &mut egui::Ui, config: &Highlight, now: f64) {
-        let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().min(190.0), 90.0),
-            egui::Sense::hover(),
-        );
-        let painter = ui.painter();
-        let preview_bg = if config.effect == Effect::Spotlight {
-            ui.visuals().widgets.inactive.bg_fill
-        } else {
-            ui.visuals().extreme_bg_color
-        };
-        painter.rect_filled(rect, 10.0, preview_bg);
-        let center = rect.center();
-        if let Some(started) = self.preview_started {
-            let progress = ((now - started) * 1000.0 / config.duration_ms as f64) as f32;
-            if progress < 1.0 {
-                let fade =
-                    (progress / 0.1).clamp(0.0, 1.0) * ((1.0 - progress) / 0.25).clamp(0.0, 1.0);
-                if config.effect == Effect::Pulse {
-                    let scale = ((rect.width().min(rect.height()) - 18.0)
-                        / (config.diameter as f32 + 32.0))
-                        .min(1.0);
-                    let radius = (12.0 + (config.diameter as f32 / 2.0 - 12.0) * progress) * scale;
-                    let fade = (1.0 - progress).powf(0.65);
-                    for ring in 0..config.rings {
-                        let rgb = config.ring_color(ring);
-                        for glow in (1..=4).rev() {
-                            let alpha = (fade * if glow == 1 { 240.0 } else { 22.0 }) as u8;
-                            painter.circle_stroke(
-                                center,
-                                config.ring_radius(radius, ring),
-                                Stroke::new(
-                                    glow as f32 * 1.5 * scale,
-                                    Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha),
-                                ),
-                            );
-                        }
-                    }
-                } else if config.effect == Effect::Spotlight {
-                    let painter = painter.with_clip_rect(rect);
-                    let dim = config.dimming as f32 / 100.0 * fade;
-                    painter.rect_filled(rect, 10.0, Color32::from_black_alpha((dim * 255.0) as u8));
-                    let radius = config.spotlight_size as f32 / 1200.0 * rect.height();
-                    let softness = config.softness as f32 / 600.0 * rect.height();
-                    let base = preview_bg;
-                    for step in (0..=20).rev() {
-                        let factor = step as f32 / 20.0;
-                        let color = Color32::from_rgba_unmultiplied(
-                            base.r(),
-                            base.g(),
-                            base.b(),
-                            ((1.0 - factor) * 255.0) as u8,
-                        );
-                        painter.circle_filled(center, radius + softness * factor, color);
-                    }
-                } else if matches!(config.effect, Effect::Orbit | Effect::FocusBrackets) {
-                    let painter = painter.with_clip_rect(rect);
-                    let scale = ((rect.width().min(rect.height()) - 14.0)
-                        / (crate::effect_shapes::extent(config) * 2.0))
-                        .min(1.0);
-                    for shape in crate::effect_shapes::segments(config, progress) {
-                        let rgb = shape.color;
-                        let a = center + egui::vec2(shape.a[0], shape.a[1]) * scale;
-                        let b = center + egui::vec2(shape.b[0], shape.b[1]) * scale;
-                        let color = Color32::from_rgba_unmultiplied(
-                            rgb[0],
-                            rgb[1],
-                            rgb[2],
-                            (fade * shape.alpha * 255.0) as u8,
-                        );
-                        if shape.a == shape.b {
-                            painter.circle_filled(a, shape.radius * scale, color);
-                        } else {
-                            painter.line_segment(
-                                [a, b],
-                                Stroke::new((shape.radius * 2.0 * scale).max(0.5), color),
-                            );
-                            painter.circle_filled(a, shape.radius * scale, color);
-                            painter.circle_filled(b, shape.radius * scale, color);
-                        }
-                    }
-                } else {
-                    let painter = painter.with_clip_rect(rect);
-                    let rgb = config.crosshair_color;
-                    let color = Color32::from_rgba_unmultiplied(
-                        rgb[0],
-                        rgb[1],
-                        rgb[2],
-                        (fade * config.crosshair_opacity as f32 * 2.55) as u8,
-                    );
-                    let gap = config.crosshair_gap as f32 * 0.15;
-                    let width = (config.crosshair_width as f32 * 0.4).max(1.0);
-                    let half = if config.crosshair_fullscreen {
-                        rect.width()
-                    } else {
-                        config.crosshair_length as f32 * 0.15
-                    };
-                    let stroke = Stroke::new(width, color);
-                    painter.line_segment(
-                        [
-                            center - egui::vec2(half / 2.0, 0.0),
-                            center - egui::vec2(gap, 0.0),
-                        ],
-                        stroke,
-                    );
-                    painter.line_segment(
-                        [
-                            center + egui::vec2(gap, 0.0),
-                            center + egui::vec2(half / 2.0, 0.0),
-                        ],
-                        stroke,
-                    );
-                    painter.line_segment(
-                        [
-                            center - egui::vec2(0.0, half / 2.0),
-                            center - egui::vec2(0.0, gap),
-                        ],
-                        stroke,
-                    );
-                    painter.line_segment(
-                        [
-                            center + egui::vec2(0.0, gap),
-                            center + egui::vec2(0.0, half / 2.0),
-                        ],
-                        stroke,
-                    );
-                }
-                ui.ctx().request_repaint();
-            } else {
-                self.preview_started = None;
-            }
-        }
-        let vertices = [
-            egui::vec2(0.0, 0.0),
-            egui::vec2(0.0, 18.0),
-            egui::vec2(4.5, 13.5),
-            egui::vec2(9.0, 20.0),
-            egui::vec2(12.0, 18.0),
-            egui::vec2(7.5, 11.0),
-            egui::vec2(15.0, 10.0),
-        ];
-        let mut mesh = egui::Mesh::default();
-        for offset in vertices {
-            mesh.colored_vertex(center + offset, Color32::WHITE);
-        }
-        for [a, b, c] in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
-            mesh.add_triangle(a, b, c);
-        }
-        painter.add(egui::Shape::mesh(mesh));
+        let started = *self.preview_started.get_or_insert(now);
+        crate::effect_preview::show(ui, &config.style, (now - started) as f32, true);
     }
 }
 
@@ -567,40 +645,14 @@ fn card_icon(ui: &mut egui::Ui, label: &str) {
     );
 }
 
-fn assigned_trigger(ui: &mut egui::Ui, config: &Highlight) {
-    ui.label(
-        RichText::new(if config.trigger == Trigger::CtrlTaps {
-            "Assigned key"
-        } else {
-            "Assigned hotkey"
-        })
-        .size(12.0)
-        .weak(),
-    );
-    let labels: Vec<String> = match config.trigger {
-        Trigger::CtrlTaps => vec![key_label(config.repeat_key)],
-        Trigger::Hotkey => hotkey_label(&config.hotkey)
-            .split(" + ")
-            .map(str::to_owned)
-            .collect(),
-    };
-    ui.horizontal_wrapped(|ui| {
-        for (index, label) in labels.iter().enumerate() {
-            if index > 0 {
-                ui.label("+");
+fn single_color(ui: &mut egui::Ui, label: &str, color: &mut [u8; 3], default: [u8; 3]) {
+    ui.push_id(label, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(label);
+            crate::color_picker::edit(ui, color);
+            if crate::design::compact_reset(ui).clicked() {
+                *color = default;
             }
-            egui::Frame::new()
-                .fill(ui.visuals().widgets.inactive.bg_fill)
-                .stroke(Stroke::new(1.0_f32, ui.visuals().hyperlink_color))
-                .corner_radius(5)
-                .inner_margin(egui::Margin::symmetric(8, 4))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(label).strong());
-                });
-        }
-        if config.trigger == Trigger::CtrlTaps {
-            ui.label(RichText::new(format!("× {} presses", config.presses)).strong());
-        }
+        })
     });
-    ui.add_space(6.0);
 }

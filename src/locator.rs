@@ -1,4 +1,6 @@
-use crate::settings::{Effect, Highlight, Trigger};
+use crate::settings::{Effect, Highlight, Shake, Trigger};
+mod magnify;
+mod shake_effects;
 use std::{
     collections::BTreeSet,
     io, ptr,
@@ -16,15 +18,21 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::GetAsyncKeyState, WindowsAndMessaging::*},
 };
 const HIGHLIGHT: u32 = WM_APP + 47;
+const SHAKE: u32 = WM_APP + 51;
+const FOLLOW_CURSOR: u32 = WM_APP + 52;
 
-fn cursor_visible() -> bool {
+fn cursor_info() -> Option<CURSORINFO> {
     let mut info: CURSORINFO = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
-    unsafe {
-        GetCursorInfo(&mut info) != 0
-            && info.flags & CURSOR_SHOWING != 0
-            && info.flags & CURSOR_SUPPRESSED == 0
-    }
+    let visible = unsafe { GetCursorInfo(&mut info) != 0 }
+        && info.flags & CURSOR_SHOWING != 0
+        && info.flags & CURSOR_SUPPRESSED == 0
+        && !info.hCursor.is_null();
+    visible.then_some(info)
+}
+
+fn cursor_visible() -> bool {
+    cursor_info().is_some()
 }
 
 #[derive(Default)]
@@ -48,7 +56,9 @@ fn normalize(key: u32) -> u32 {
 struct Control {
     enabled: bool,
     config: Highlight,
+    shake: Shake,
     recording: bool,
+    magnify_active: bool,
     capture_epoch: u64,
     window: isize,
     recorded: Option<Vec<u32>>,
@@ -133,6 +143,7 @@ impl Locator {
     pub fn start(
         enabled: bool,
         config: Highlight,
+        shake: Shake,
         ctx: eframe::egui::Context,
         window: isize,
     ) -> Result<Self, String> {
@@ -140,7 +151,9 @@ impl Locator {
         let shared = Arc::new(Mutex::new(Control {
             enabled,
             config,
+            shake,
             recording: false,
+            magnify_active: false,
             capture_epoch: 0,
             window,
             recorded: None,
@@ -176,12 +189,14 @@ impl Locator {
             }
         }
     }
-    pub fn configure(&self, enabled: bool, mut config: Highlight) {
+    pub fn configure(&self, enabled: bool, mut config: Highlight, mut shake: Shake) {
         config.sanitize();
+        shake.sanitize();
         {
             let mut control = self.shared.lock().unwrap();
             control.enabled = enabled;
             control.config = config;
+            control.shake = shake;
             control.capture_epoch = control.capture_epoch.wrapping_add(1);
         }
         unsafe {
@@ -191,6 +206,11 @@ impl Locator {
     pub fn preview(&self) {
         unsafe {
             PostThreadMessageW(self.thread_id, HIGHLIGHT, 0, 0);
+        }
+    }
+    pub fn preview_shake(&self) {
+        unsafe {
+            PostThreadMessageW(self.thread_id, SHAKE, 0, 0);
         }
     }
     pub fn record(&self, active: bool) {
@@ -235,6 +255,9 @@ impl InputWorker {
             .name("cursor-keyboard".into())
             .spawn(move || {
                 let mut taps = Taps::default();
+                let mut shake = crate::shake::Detector::default();
+                let mut epoch = 0;
+                let mut previous_point = None;
                 let mut previous = [false; 256];
                 while !worker_stop.load(Ordering::Acquire) {
                     let mut current = [false; 256];
@@ -246,8 +269,34 @@ impl InputWorker {
                     }
                     let mut notify = None;
                     let mut fire = false;
+                    let mut fire_shake = false;
+                    let cursor = cursor_info();
+                    let point = cursor
+                        .as_ref()
+                        .map(|cursor| (cursor.ptScreenPos.x, cursor.ptScreenPos.y));
+                    let follow;
+
                     {
                         let mut control = shared.lock().unwrap();
+                        follow =
+                            control.magnify_active && point.is_some() && point != previous_point;
+                        if epoch != control.capture_epoch {
+                            shake = crate::shake::Detector::default();
+                            epoch = control.capture_epoch;
+                        }
+                        if control.shake.enabled && !control.recording {
+                            if let Some(cursor) = cursor {
+                                fire_shake = shake.sample(
+                                    [cursor.ptScreenPos.x as f32, cursor.ptScreenPos.y as f32],
+                                    Instant::now(),
+                                    &control.shake,
+                                );
+                            } else {
+                                shake.clear();
+                            }
+                        } else {
+                            shake.clear();
+                        }
                         for down in [false, true] {
                             for key in 8..=254 {
                                 if current[key] != previous[key] && current[key] == down {
@@ -271,6 +320,17 @@ impl InputWorker {
                             PostThreadMessageW(thread_id, HIGHLIGHT, 0, 0);
                         }
                     }
+                    if fire_shake {
+                        unsafe {
+                            PostThreadMessageW(thread_id, SHAKE, 0, 0);
+                        }
+                    }
+                    if follow {
+                        unsafe {
+                            PostThreadMessageW(thread_id, FOLLOW_CURSOR, 0, 0);
+                        }
+                    }
+                    previous_point = point;
                     previous = current;
                     thread::sleep(Duration::from_millis(8));
                 }
@@ -290,7 +350,10 @@ impl Drop for InputWorker {
     }
 }
 fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Result<()> {
-    let initial = shared.lock().unwrap().config.clone();
+    let mut initial = shared.lock().unwrap().config.clone();
+    if initial.effect.motion() {
+        initial.effect = Effect::Pulse;
+    }
     let mut overlay = EffectOverlay::new(&initial)?;
     let mut message: MSG = unsafe { std::mem::zeroed() };
     unsafe {
@@ -300,6 +363,8 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
     let _input = InputWorker::start(Arc::clone(&shared), thread_id)?;
     let _ = ready.send(Ok(thread_id));
     let mut started: Option<Instant> = None;
+    let mut shake_overlay = shake_effects::ShakeOverlay::default();
+    let mut keyboard_extra = shake_effects::ShakeOverlay::default();
     let mut timer = 0;
     let result = loop {
         let status = unsafe { GetMessageW(&mut message, ptr::null_mut(), 0, 0) };
@@ -309,53 +374,109 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
         if status == -1 {
             break Err(io::Error::last_os_error());
         }
-        let (enabled, recording, config) = {
+        let (enabled, recording, config, shake) = {
             let control = shared.lock().unwrap();
-            (control.enabled, control.recording, control.config.clone())
+            (
+                control.enabled,
+                control.recording,
+                control.config.clone(),
+                control.shake.clone(),
+            )
         };
-        if !enabled || recording || !cursor_visible() {
-            if timer != 0 {
-                unsafe {
-                    KillTimer(ptr::null_mut(), timer);
-                }
-                timer = 0;
-            }
+        keyboard_extra.configure(config.effect);
+        let visible = cursor_visible();
+        if !enabled || recording || !visible {
             started = None;
             overlay.hide();
+            keyboard_extra.hide();
         } else if message.message == HIGHLIGHT {
             overlay.hide();
-            started = Some(Instant::now());
-            let ctx = {
+            if config.effect.motion() {
+                started = None;
+                if config.effect == Effect::Magnify && shake.effect == Effect::Magnify {
+                    shake_overlay.hide();
+                }
+                keyboard_extra.activate(Instant::now());
+            } else {
+                started = Some(Instant::now());
+                keyboard_extra.hide();
+            }
+            let (ctx, window) = {
                 let control = shared.lock().unwrap();
                 control.pulse.fetch_add(1, Ordering::Release);
-                control.ctx.clone()
+                (control.ctx.clone(), control.window)
             };
             ctx.request_repaint();
-            let window = shared.lock().unwrap().window;
             unsafe {
                 PostMessageW(window as _, WM_PAINT, 0, 0);
             }
+        }
+        shake_overlay.configure(shake.effect);
+        if !shake.enabled || recording || !visible {
+            shake_overlay.hide();
+        } else if message.message == SHAKE {
+            if shake.effect == Effect::Magnify && config.effect == Effect::Magnify {
+                keyboard_extra.hide();
+            }
+            shake_overlay.activate(Instant::now());
+        }
+        if message.message == FOLLOW_CURSOR {
+            if keyboard_extra.active() && config.effect == Effect::Magnify {
+                if let Err(error) = keyboard_extra.follow() {
+                    break Err(error);
+                }
+            }
+            if shake_overlay.active() && shake.effect == Effect::Magnify {
+                if let Err(error) = shake_overlay.follow() {
+                    break Err(error);
+                }
+            }
+        }
+        if matches!(message.message, WM_TIMER | HIGHLIGHT | SHAKE) {
+            if config.effect.motion() {
+                started = None;
+                overlay.hide();
+            }
+            if let Some(start) = started {
+                let progress = start.elapsed().as_secs_f32() * 1000.0 / config.duration_ms as f32;
+                if progress >= 1.0 {
+                    started = None;
+                    overlay.hide();
+                } else if let Err(error) = overlay.draw(progress, &config) {
+                    break Err(error);
+                }
+            }
+            if keyboard_extra.active() {
+                let extra = Shake {
+                    style: config.style.clone(),
+                    ..Shake::default()
+                };
+                if let Err(error) = keyboard_extra.draw(Instant::now(), &extra) {
+                    break Err(error);
+                }
+            }
+            if shake_overlay.active() {
+                if let Err(error) = shake_overlay.draw(Instant::now(), &shake) {
+                    break Err(error);
+                }
+            }
+        }
+        if started.is_some() || shake_overlay.active() || keyboard_extra.active() {
             if timer == 0 {
                 timer = unsafe { SetTimer(ptr::null_mut(), 0, 16, None) };
                 if timer == 0 {
                     break Err(io::Error::last_os_error());
                 }
             }
-        }
-        if (message.message == WM_TIMER || message.message == HIGHLIGHT) && started.is_some() {
-            let progress =
-                started.unwrap().elapsed().as_secs_f32() / (config.duration_ms as f32 / 1000.0);
-            if progress >= 1.0 {
-                overlay.hide();
-                unsafe {
-                    KillTimer(ptr::null_mut(), timer);
-                }
-                timer = 0;
-                started = None;
-            } else if let Err(error) = overlay.draw(progress, &config) {
-                break Err(error);
+        } else if timer != 0 {
+            unsafe {
+                KillTimer(ptr::null_mut(), timer);
             }
+            timer = 0;
         }
+        shared.lock().unwrap().magnify_active = (keyboard_extra.active()
+            && config.effect == Effect::Magnify)
+            || (shake_overlay.active() && shake.effect == Effect::Magnify);
         unsafe {
             TranslateMessage(&message);
             DispatchMessageW(&message);
@@ -455,6 +576,15 @@ impl Overlay {
     }
 
     fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        self.draw_with_opacity(progress, config, 255)
+    }
+
+    fn draw_with_opacity(
+        &mut self,
+        progress: f32,
+        config: &Highlight,
+        opacity: u8,
+    ) -> io::Result<()> {
         let radius = 12.0 + (config.diameter as f32 / 2.0 - 12.0) * progress;
         let fade = (1.0 - progress).powf(0.65);
         let center = self.size as f32 / 2.0;
@@ -504,7 +634,7 @@ impl Overlay {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: 255,
+            SourceConstantAlpha: opacity,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         if !cursor_visible() {
@@ -568,7 +698,9 @@ mod tests {
         Control {
             enabled: true,
             config: Highlight::default(),
+            shake: Shake::default(),
             recording: false,
+            magnify_active: false,
             capture_epoch: 0,
             window,
             recorded: None,
@@ -694,14 +826,41 @@ impl Overlay {
                 pixels[(y * self.size + x) as usize] = pixel(x, y);
             }
         }
+        self.present(
+            origin,
+            opacity,
+            SIZE {
+                cx: self.size,
+                cy: self.height,
+            },
+        )
+    }
+
+    fn reposition(&self, origin: POINT) -> io::Result<()> {
+        if unsafe {
+            UpdateLayeredWindow(
+                self.window,
+                ptr::null_mut(),
+                &origin,
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn present(&self, origin: POINT, opacity: u8, size: SIZE) -> io::Result<()> {
         if !cursor_visible() {
             self.hide();
             return Ok(());
         }
-        let size = SIZE {
-            cx: self.size,
-            cy: self.height,
-        };
         let source = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
@@ -990,6 +1149,44 @@ impl Crosshair {
     }
 }
 
+fn shape_pixels(
+    width: i32,
+    height: i32,
+    offset: [f32; 2],
+    segments: &[crate::effect_shapes::Segment],
+) -> Vec<u32> {
+    let mut pixels = vec![0_u32; (width * height) as usize];
+    for shape in segments {
+        let padding = shape.radius + 5.0;
+        let left = ((shape.a[0].min(shape.b[0]) + offset[0] - padding).floor() as i32).max(0);
+        let right = ((shape.a[0].max(shape.b[0]) + offset[0] + padding).ceil() as i32).min(width);
+        let top = ((shape.a[1].min(shape.b[1]) + offset[1] - padding).floor() as i32).max(0);
+        let bottom = ((shape.a[1].max(shape.b[1]) + offset[1] + padding).ceil() as i32).min(height);
+        for y in top..bottom {
+            for x in left..right {
+                let distance =
+                    shape.distance(x as f32 + 0.5 - offset[0], y as f32 + 0.5 - offset[1]);
+                let solid = (shape.radius + 0.5 - distance).clamp(0.0, 1.0);
+                let glow = (1.0 - (distance - shape.radius).max(0.0) / 4.0)
+                    .max(0.0)
+                    .powi(2)
+                    * 0.18;
+                let alpha = (solid + glow).min(1.0) * shape.alpha;
+                let pixel = &mut pixels[(y * width + x) as usize];
+                let opacity = (alpha * 255.0) as u32;
+                if opacity > (*pixel >> 24) {
+                    let rgb = shape.color;
+                    *pixel = (opacity << 24)
+                        | (((rgb[0] as f32 * alpha) as u32) << 16)
+                        | (((rgb[1] as f32 * alpha) as u32) << 8)
+                        | (rgb[2] as f32 * alpha) as u32;
+                }
+            }
+        }
+    }
+    pixels
+}
+
 struct ShapeOverlay {
     surface: Overlay,
     effect: Effect,
@@ -1008,43 +1205,43 @@ impl ShapeOverlay {
     }
 
     fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        self.draw_with_opacity(progress, config, 255)
+    }
+
+    fn draw_with_opacity(
+        &mut self,
+        progress: f32,
+        config: &Highlight,
+        opacity: u8,
+    ) -> io::Result<()> {
+        self.draw_with_alpha(
+            progress,
+            config,
+            (envelope(progress) * opacity as f32) as u8,
+        )
+    }
+
+    fn draw_with_alpha(
+        &mut self,
+        progress: f32,
+        config: &Highlight,
+        opacity: u8,
+    ) -> io::Result<()> {
         let size = self.surface.size;
         let center = size as f32 / 2.0;
-        let mut pixels = vec![0_u32; (size * size) as usize];
-        for shape in crate::effect_shapes::segments(config, progress) {
-            let padding = shape.radius + 5.0;
-            let left = ((shape.a[0].min(shape.b[0]) + center - padding).floor() as i32).max(0);
-            let right = ((shape.a[0].max(shape.b[0]) + center + padding).ceil() as i32).min(size);
-            let top = ((shape.a[1].min(shape.b[1]) + center - padding).floor() as i32).max(0);
-            let bottom = ((shape.a[1].max(shape.b[1]) + center + padding).ceil() as i32).min(size);
-            for y in top..bottom {
-                for x in left..right {
-                    let distance = shape.distance(x as f32 + 0.5 - center, y as f32 + 0.5 - center);
-                    let solid = (shape.radius + 0.5 - distance).clamp(0.0, 1.0);
-                    let glow = (1.0 - (distance - shape.radius).max(0.0) / 4.0)
-                        .max(0.0)
-                        .powi(2)
-                        * 0.18;
-                    let alpha = (solid + glow).min(1.0) * shape.alpha;
-                    let pixel = &mut pixels[(y * size + x) as usize];
-                    let opacity = (alpha * 255.0) as u32;
-                    if opacity > (*pixel >> 24) {
-                        let rgb = shape.color;
-                        *pixel = (opacity << 24)
-                            | (((rgb[0] as f32 * alpha) as u32) << 16)
-                            | (((rgb[1] as f32 * alpha) as u32) << 8)
-                            | (rgb[2] as f32 * alpha) as u32;
-                    }
-                }
-            }
-        }
+        let pixels = shape_pixels(
+            size,
+            size,
+            [center, center],
+            &crate::effect_shapes::segments(config, progress),
+        );
         let point = pointer()?;
         self.surface.paint(
             POINT {
                 x: point.x - size / 2,
                 y: point.y - size / 2,
             },
-            (envelope(progress) * 255.0) as u8,
+            opacity,
             |x, y| pixels[(y * size + x) as usize],
         )
     }
@@ -1066,6 +1263,9 @@ impl EffectOverlay {
                 vertical: None,
             })),
             Effect::Orbit | Effect::FocusBrackets => Ok(Self::Shapes(ShapeOverlay::new(config)?)),
+            Effect::Magnify | Effect::Halo | Effect::Trail => Err(io::Error::other(
+                "This effect requires the motion renderer.",
+            )),
         }
     }
     fn hide(&self) {
