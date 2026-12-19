@@ -16,6 +16,8 @@ To quit from Settings, open the arrow next to **Close** and choose **Quit Cursor
 
 Expand Keyboard activation in Settings to adjust the effect and see a compact preview. Choose a repeated key or record a custom hotkey, including modifier-only combinations such as Ctrl+Alt+Shift. Up to ten rings can have individual colors, with color presets.
 
+Choose **Pulse**, **Spotlight**, **Crosshair**, **Orbit**, or **Focus brackets**. Spotlight offers adjustable clear-area size, dimming, and edge softness. Crosshair offers color, opacity, thickness, cursor gap, and limited or full-screen lines. Orbit adds 1 to 10 circling points with adjustable speed, trail, and size. Pulse and Orbit share individual colors and presets. Focus brackets draw rounded corners moving toward the pointer, with adjustable size, travel, width, and color. Each effect has a preview and individual reset controls. The default duration is 1000 ms.
+
 Holding Ctrl does not count as repeated presses. Custom hotkeys are not reserved, so other applications may also respond to them.
 
 The highlight is only shown while the Windows mouse pointer is visible, and stops if the pointer is hidden.

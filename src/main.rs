@@ -9,6 +9,8 @@ mod debug;
 #[cfg(windows)]
 mod design;
 #[cfg(windows)]
+mod effect_shapes;
+#[cfg(windows)]
 mod highlight_ui;
 #[cfg(windows)]
 mod instance;

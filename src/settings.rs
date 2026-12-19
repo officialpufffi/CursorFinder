@@ -88,6 +88,25 @@ pub enum Trigger {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Highlight {
+    pub effect: Effect,
+    pub orbit_radius: u32,
+    pub orbit_speed: u32,
+    pub orbit_count: u32,
+    pub orbit_dot_size: u32,
+    pub orbit_trail: u32,
+    pub brackets_size: u32,
+    pub brackets_travel: u32,
+    pub brackets_width: u32,
+    pub brackets_color: [u8; 3],
+    pub spotlight_size: u32,
+    pub dimming: u32,
+    pub softness: u32,
+    pub crosshair_width: u32,
+    pub crosshair_gap: u32,
+    pub crosshair_length: u32,
+    pub crosshair_fullscreen: bool,
+    pub crosshair_color: [u8; 3],
+    pub crosshair_opacity: u32,
     pub diameter: u32,
     pub duration_ms: u32,
     pub rings: u32,
@@ -103,8 +122,27 @@ pub struct Highlight {
 impl Default for Highlight {
     fn default() -> Self {
         Self {
+            effect: Effect::Pulse,
+            orbit_radius: 48,
+            orbit_speed: 100,
+            orbit_count: 3,
+            orbit_dot_size: 10,
+            orbit_trail: 45,
+            brackets_size: 80,
+            brackets_travel: 60,
+            brackets_width: 4,
+            brackets_color: [90, 220, 255],
+            spotlight_size: 240,
+            dimming: 60,
+            softness: 24,
+            crosshair_width: 3,
+            crosshair_gap: 24,
+            crosshair_length: 400,
+            crosshair_fullscreen: true,
+            crosshair_color: [90, 220, 255],
+            crosshair_opacity: 90,
             diameter: 164,
-            duration_ms: 750,
+            duration_ms: 1000,
             rings: 3,
             color: [90, 220, 255],
             presses: 3,
@@ -119,6 +157,21 @@ impl Default for Highlight {
 
 impl Highlight {
     pub fn sanitize(&mut self) {
+        self.orbit_radius = self.orbit_radius.clamp(20, 160);
+        self.orbit_speed = self.orbit_speed.clamp(25, 300);
+        self.orbit_count = self.orbit_count.clamp(1, 10);
+        self.orbit_dot_size = self.orbit_dot_size.clamp(4, 24);
+        self.orbit_trail = self.orbit_trail.clamp(0, 100);
+        self.brackets_size = self.brackets_size.clamp(32, 240);
+        self.brackets_travel = self.brackets_travel.clamp(0, 120);
+        self.brackets_width = self.brackets_width.clamp(1, 12);
+        self.spotlight_size = self.spotlight_size.clamp(80, 600);
+        self.dimming = self.dimming.clamp(10, 90);
+        self.softness = self.softness.clamp(0, 80);
+        self.crosshair_width = self.crosshair_width.clamp(1, 12);
+        self.crosshair_gap = self.crosshair_gap.clamp(0, 100);
+        self.crosshair_length = self.crosshair_length.clamp(100, 1600);
+        self.crosshair_opacity = self.crosshair_opacity.clamp(10, 100);
         self.diameter = self.diameter.clamp(48, 400);
         self.duration_ms = self.duration_ms.clamp(200, 3000);
         self.rings = self.rings.clamp(1, 10);
@@ -175,5 +228,110 @@ mod highlight_tests {
             assert!(config.ring_radius(100.0, index) > 0.0);
             assert!(config.ring_radius(100.0, index) < config.ring_radius(100.0, index - 1));
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub enum Effect {
+    #[default]
+    Pulse,
+    Spotlight,
+    Crosshair,
+    Orbit,
+    FocusBrackets,
+}
+
+#[cfg(test)]
+mod effect_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_settings_default_to_pulse() {
+        let config: Highlight = serde_json::from_str(r#"{"diameter":180}"#).unwrap();
+        assert!(config.effect == Effect::Pulse);
+        assert_eq!(config.diameter, 180);
+        assert_eq!(config.dimming, 60);
+        assert_eq!(config.duration_ms, 1000);
+    }
+
+    #[test]
+    fn new_effects_preserve_options_and_existing_duration() {
+        for effect in [Effect::Orbit, Effect::FocusBrackets] {
+            let mut config = Highlight::default();
+            config.effect = effect;
+            config.duration_ms = 750;
+            config.orbit_radius = 120;
+            config.orbit_speed = 220;
+            config.orbit_count = 4;
+            config.orbit_dot_size = 18;
+            config.orbit_trail = 75;
+            config.ring_colors = vec![[255, 180, 90], [90, 180, 255]];
+            config.brackets_size = 140;
+            config.brackets_travel = 90;
+            config.brackets_width = 7;
+            config.brackets_color = [180, 90, 255];
+            let restored: Highlight =
+                serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+            assert!(restored == config);
+        }
+    }
+
+    #[test]
+    fn effects_and_individual_options_survive_serialization() {
+        let mut config = Highlight::default();
+        config.effect = Effect::Spotlight;
+        config.spotlight_size = 330;
+        config.dimming = 75;
+        config.crosshair_color = [255, 170, 20];
+        let restored: Highlight =
+            serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+        assert!(restored == config);
+    }
+
+    #[test]
+    fn effect_limits_are_sanitized() {
+        let mut config = Highlight::default();
+        config.spotlight_size = u32::MAX;
+        config.dimming = 0;
+        config.softness = u32::MAX;
+        config.crosshair_width = 0;
+        config.crosshair_gap = u32::MAX;
+        config.crosshair_length = 0;
+        config.crosshair_opacity = u32::MAX;
+        config.orbit_radius = 0;
+        config.orbit_speed = u32::MAX;
+        config.orbit_count = u32::MAX;
+        config.orbit_dot_size = 0;
+        config.orbit_trail = u32::MAX;
+        config.brackets_size = 0;
+        config.brackets_travel = u32::MAX;
+        config.brackets_width = 0;
+        config.sanitize();
+        assert_eq!(
+            (config.orbit_radius, config.orbit_speed, config.orbit_count),
+            (20, 300, 10)
+        );
+        assert_eq!((config.orbit_dot_size, config.orbit_trail), (4, 100));
+        assert_eq!(
+            (
+                config.brackets_size,
+                config.brackets_travel,
+                config.brackets_width
+            ),
+            (32, 120, 1)
+        );
+        assert_eq!(
+            (config.spotlight_size, config.dimming, config.softness),
+            (600, 10, 80)
+        );
+        assert_eq!(
+            (
+                config.crosshair_width,
+                config.crosshair_gap,
+                config.crosshair_length,
+                config.crosshair_opacity
+            ),
+            (1, 100, 100, 100)
+        );
     }
 }

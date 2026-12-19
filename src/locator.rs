@@ -1,4 +1,4 @@
-use crate::settings::{Highlight, Trigger};
+use crate::settings::{Effect, Highlight, Trigger};
 use std::{
     collections::BTreeSet,
     io, ptr,
@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{HWND, POINT, SIZE},
+    Foundation::{HWND, POINT, RECT, SIZE},
     Graphics::Gdi::*,
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::{Input::KeyboardAndMouse::GetAsyncKeyState, WindowsAndMessaging::*},
@@ -291,7 +291,7 @@ impl Drop for InputWorker {
 }
 fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Result<()> {
     let initial = shared.lock().unwrap().config.clone();
-    let mut overlay = Overlay::new(initial.diameter as i32 + 40)?;
+    let mut overlay = EffectOverlay::new(&initial)?;
     let mut message: MSG = unsafe { std::mem::zeroed() };
     unsafe {
         PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_NOREMOVE);
@@ -323,10 +323,7 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
             started = None;
             overlay.hide();
         } else if message.message == HIGHLIGHT {
-            let desired = config.diameter as i32 + 40;
-            if overlay.size != desired {
-                overlay = Overlay::new(desired)?;
-            }
+            overlay.hide();
             started = Some(Instant::now());
             let ctx = {
                 let control = shared.lock().unwrap();
@@ -374,6 +371,7 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
 
 struct Overlay {
     size: i32,
+    height: i32,
     window: HWND,
     dc: HDC,
     bitmap: HBITMAP,
@@ -383,8 +381,12 @@ struct Overlay {
 
 impl Overlay {
     fn new(size: i32) -> io::Result<Self> {
+        Self::rectangle(size, size)
+    }
+    fn rectangle(size: i32, height: i32) -> io::Result<Self> {
         let mut overlay = Self {
             size,
+            height,
             window: ptr::null_mut(),
             dc: ptr::null_mut(),
             bitmap: ptr::null_mut(),
@@ -405,7 +407,7 @@ impl Overlay {
                 0,
                 0,
                 size,
-                size,
+                height,
                 ptr::null_mut(),
                 ptr::null_mut(),
                 GetModuleHandleW(ptr::null()),
@@ -421,7 +423,7 @@ impl Overlay {
             let mut info: BITMAPINFO = std::mem::zeroed();
             info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
             info.bmiHeader.biWidth = size;
-            info.bmiHeader.biHeight = -size;
+            info.bmiHeader.biHeight = -height;
             info.bmiHeader.biPlanes = 1;
             info.bmiHeader.biBitCount = 32;
             info.bmiHeader.biCompression = BI_RGB;
@@ -661,5 +663,472 @@ mod tests {
         assert!(state.recorded.is_none());
         input.key(0xA4, false, &mut state, now);
         assert_eq!(state.recorded, Some(vec![0x11, 0x12]));
+    }
+}
+
+fn envelope(progress: f32) -> f32 {
+    (progress / 0.1).clamp(0.0, 1.0) * ((1.0 - progress) / 0.25).clamp(0.0, 1.0)
+}
+
+fn pointer() -> io::Result<POINT> {
+    let mut point: POINT = unsafe { std::mem::zeroed() };
+    if unsafe { GetCursorPos(&mut point) } == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(point)
+    }
+}
+
+impl Overlay {
+    fn paint(
+        &mut self,
+        origin: POINT,
+        opacity: u8,
+        pixel: impl Fn(i32, i32) -> u32,
+    ) -> io::Result<()> {
+        let pixels = unsafe {
+            std::slice::from_raw_parts_mut(self.pixels, (self.size * self.height) as usize)
+        };
+        for y in 0..self.height {
+            for x in 0..self.size {
+                pixels[(y * self.size + x) as usize] = pixel(x, y);
+            }
+        }
+        if !cursor_visible() {
+            self.hide();
+            return Ok(());
+        }
+        let size = SIZE {
+            cx: self.size,
+            cy: self.height,
+        };
+        let source = POINT { x: 0, y: 0 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: opacity,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        unsafe {
+            if UpdateLayeredWindow(
+                self.window,
+                ptr::null_mut(),
+                &origin,
+                &size,
+                self.dc,
+                &source,
+                0,
+                &blend,
+                ULW_ALPHA,
+            ) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            SetWindowPos(
+                self.window,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        Ok(())
+    }
+}
+
+fn desktop_rect() -> RECT {
+    let left = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+    let top = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+    RECT {
+        left,
+        top,
+        right: left + unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) },
+        bottom: top + unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) },
+    }
+}
+
+fn spotlight_hole(point: POINT, bounds: RECT, radius: i32) -> RECT {
+    RECT {
+        left: (point.x - bounds.left - radius).clamp(0, bounds.right - bounds.left),
+        top: (point.y - bounds.top - radius).clamp(0, bounds.bottom - bounds.top),
+        right: (point.x - bounds.left + radius + 1).clamp(0, bounds.right - bounds.left),
+        bottom: (point.y - bounds.top + radius + 1).clamp(0, bounds.bottom - bounds.top),
+    }
+}
+
+struct Spotlight {
+    surface: Overlay,
+    bounds: RECT,
+    previous: Option<RECT>,
+    last_alpha: Option<u8>,
+}
+impl Spotlight {
+    fn new(_config: &Highlight) -> io::Result<Self> {
+        let bounds = desktop_rect();
+        let width = bounds.right - bounds.left;
+        let height = bounds.bottom - bounds.top;
+        if width <= 0 || height <= 0 {
+            return Err(io::Error::other("The desktop dimensions are unavailable."));
+        }
+        let surface = Overlay::rectangle(width, height)?;
+        unsafe {
+            std::slice::from_raw_parts_mut(surface.pixels, width as usize * height as usize)
+                .fill(0xff000000);
+        }
+        Ok(Self {
+            surface,
+            bounds,
+            previous: None,
+            last_alpha: None,
+        })
+    }
+    fn hide(&self) {
+        self.surface.hide();
+    }
+    fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        let bounds = desktop_rect();
+        if (bounds.left, bounds.top, bounds.right, bounds.bottom)
+            != (
+                self.bounds.left,
+                self.bounds.top,
+                self.bounds.right,
+                self.bounds.bottom,
+            )
+        {
+            self.hide();
+            *self = Self::new(config)?;
+        }
+        if !cursor_visible() {
+            self.hide();
+            return Ok(());
+        }
+        let point = pointer()?;
+        let width = self.surface.size as usize;
+        let pixels = unsafe {
+            std::slice::from_raw_parts_mut(
+                self.surface.pixels,
+                width * self.surface.height as usize,
+            )
+        };
+        if let Some(previous) = self.previous {
+            for y in previous.top..previous.bottom {
+                pixels[y as usize * width + previous.left as usize
+                    ..y as usize * width + previous.right as usize]
+                    .fill(0xff000000);
+            }
+        }
+        let hole = spotlight_hole(
+            point,
+            self.bounds,
+            (config.spotlight_size / 2 + config.softness + 2) as i32,
+        );
+        let cx = point.x - self.bounds.left;
+        let cy = point.y - self.bounds.top;
+        for y in hole.top..hole.bottom {
+            for x in hole.left..hole.right {
+                let distance = ((x - cx) as f32).hypot((y - cy) as f32);
+                let edge = ((distance - config.spotlight_size as f32 / 2.0)
+                    / config.softness.max(1) as f32)
+                    .clamp(0.0, 1.0);
+                pixels[y as usize * width + x as usize] = ((edge * 255.0) as u32) << 24;
+            }
+        }
+        let alpha = (config.dimming as f32 * 2.55 * envelope(progress)) as u8;
+        let full = RECT {
+            left: 0,
+            top: 0,
+            right: self.surface.size,
+            bottom: self.surface.height,
+        };
+        let dirty = if self.last_alpha != Some(alpha) || self.previous.is_none() {
+            full
+        } else {
+            let previous = self.previous.unwrap();
+            RECT {
+                left: previous.left.min(hole.left),
+                top: previous.top.min(hole.top),
+                right: previous.right.max(hole.right),
+                bottom: previous.bottom.max(hole.bottom),
+            }
+        };
+        let origin = POINT {
+            x: self.bounds.left,
+            y: self.bounds.top,
+        };
+        let source = POINT { x: 0, y: 0 };
+        let size = SIZE {
+            cx: self.surface.size,
+            cy: self.surface.height,
+        };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: alpha,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let update = UPDATELAYEREDWINDOWINFO {
+            cbSize: std::mem::size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+            hdcDst: ptr::null_mut(),
+            pptDst: &origin,
+            psize: &size,
+            hdcSrc: self.surface.dc,
+            pptSrc: &source,
+            crKey: 0,
+            pblend: &blend,
+            dwFlags: ULW_ALPHA,
+            prcDirty: &dirty,
+        };
+        unsafe {
+            if UpdateLayeredWindowIndirect(self.surface.window, &update) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            SetWindowPos(
+                self.surface.window,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        self.previous = Some(hole);
+        self.last_alpha = Some(alpha);
+        Ok(())
+    }
+}
+struct Crosshair {
+    horizontal: Option<Overlay>,
+    vertical: Option<Overlay>,
+}
+impl Crosshair {
+    fn hide(&self) {
+        if let Some(window) = &self.horizontal {
+            window.hide();
+        }
+        if let Some(window) = &self.vertical {
+            window.hide();
+        }
+    }
+    fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        let point = pointer()?;
+        let left = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+        let top = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+        let width = if config.crosshair_fullscreen {
+            unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) }
+        } else {
+            config.crosshair_length as i32
+        };
+        let height = if config.crosshair_fullscreen {
+            unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) }
+        } else {
+            config.crosshair_length as i32
+        };
+        let thickness = config.crosshair_width as i32;
+        if width <= 0 || height <= 0 {
+            return Ok(());
+        }
+        if self
+            .horizontal
+            .as_ref()
+            .is_none_or(|window| window.size != width || window.height != thickness)
+        {
+            self.horizontal = Some(Overlay::rectangle(width, thickness)?);
+        }
+        if self
+            .vertical
+            .as_ref()
+            .is_none_or(|window| window.size != thickness || window.height != height)
+        {
+            self.vertical = Some(Overlay::rectangle(thickness, height)?);
+        }
+        let origin_x = if config.crosshair_fullscreen {
+            left
+        } else {
+            point.x - width / 2
+        };
+        let origin_y = if config.crosshair_fullscreen {
+            top
+        } else {
+            point.y - height / 2
+        };
+        let gap = config.crosshair_gap as i32;
+        let color = config.crosshair_color;
+        let pixel =
+            0xff000000 | ((color[0] as u32) << 16) | ((color[1] as u32) << 8) | color[2] as u32;
+        let alpha = (config.crosshair_opacity as f32 * 2.55 * envelope(progress)) as u8;
+        self.horizontal.as_mut().unwrap().paint(
+            POINT {
+                x: origin_x,
+                y: point.y - thickness / 2,
+            },
+            alpha,
+            |x, _| {
+                if (origin_x + x - point.x).abs() <= gap {
+                    0
+                } else {
+                    pixel
+                }
+            },
+        )?;
+        self.vertical.as_mut().unwrap().paint(
+            POINT {
+                x: point.x - thickness / 2,
+                y: origin_y,
+            },
+            alpha,
+            |_, y| {
+                if (origin_y + y - point.y).abs() <= gap {
+                    0
+                } else {
+                    pixel
+                }
+            },
+        )
+    }
+}
+
+struct ShapeOverlay {
+    surface: Overlay,
+    effect: Effect,
+}
+
+impl ShapeOverlay {
+    fn size(config: &Highlight) -> i32 {
+        (crate::effect_shapes::extent(config).ceil() as i32) * 2 + 1
+    }
+
+    fn new(config: &Highlight) -> io::Result<Self> {
+        Ok(Self {
+            surface: Overlay::new(Self::size(config))?,
+            effect: config.effect,
+        })
+    }
+
+    fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        let size = self.surface.size;
+        let center = size as f32 / 2.0;
+        let mut pixels = vec![0_u32; (size * size) as usize];
+        for shape in crate::effect_shapes::segments(config, progress) {
+            let padding = shape.radius + 5.0;
+            let left = ((shape.a[0].min(shape.b[0]) + center - padding).floor() as i32).max(0);
+            let right = ((shape.a[0].max(shape.b[0]) + center + padding).ceil() as i32).min(size);
+            let top = ((shape.a[1].min(shape.b[1]) + center - padding).floor() as i32).max(0);
+            let bottom = ((shape.a[1].max(shape.b[1]) + center + padding).ceil() as i32).min(size);
+            for y in top..bottom {
+                for x in left..right {
+                    let distance = shape.distance(x as f32 + 0.5 - center, y as f32 + 0.5 - center);
+                    let solid = (shape.radius + 0.5 - distance).clamp(0.0, 1.0);
+                    let glow = (1.0 - (distance - shape.radius).max(0.0) / 4.0)
+                        .max(0.0)
+                        .powi(2)
+                        * 0.18;
+                    let alpha = (solid + glow).min(1.0) * shape.alpha;
+                    let pixel = &mut pixels[(y * size + x) as usize];
+                    let opacity = (alpha * 255.0) as u32;
+                    if opacity > (*pixel >> 24) {
+                        let rgb = shape.color;
+                        *pixel = (opacity << 24)
+                            | (((rgb[0] as f32 * alpha) as u32) << 16)
+                            | (((rgb[1] as f32 * alpha) as u32) << 8)
+                            | (rgb[2] as f32 * alpha) as u32;
+                    }
+                }
+            }
+        }
+        let point = pointer()?;
+        self.surface.paint(
+            POINT {
+                x: point.x - size / 2,
+                y: point.y - size / 2,
+            },
+            (envelope(progress) * 255.0) as u8,
+            |x, y| pixels[(y * size + x) as usize],
+        )
+    }
+}
+
+enum EffectOverlay {
+    Pulse(Overlay),
+    Spotlight(Spotlight),
+    Crosshair(Crosshair),
+    Shapes(ShapeOverlay),
+}
+impl EffectOverlay {
+    fn new(config: &Highlight) -> io::Result<Self> {
+        match config.effect {
+            Effect::Pulse => Ok(Self::Pulse(Overlay::new(config.diameter as i32 + 40)?)),
+            Effect::Spotlight => Ok(Self::Spotlight(Spotlight::new(config)?)),
+            Effect::Crosshair => Ok(Self::Crosshair(Crosshair {
+                horizontal: None,
+                vertical: None,
+            })),
+            Effect::Orbit | Effect::FocusBrackets => Ok(Self::Shapes(ShapeOverlay::new(config)?)),
+        }
+    }
+    fn hide(&self) {
+        match self {
+            Self::Pulse(window) => window.hide(),
+            Self::Spotlight(windows) => windows.hide(),
+            Self::Crosshair(windows) => windows.hide(),
+            Self::Shapes(window) => window.surface.hide(),
+        }
+    }
+    fn draw(&mut self, progress: f32, config: &Highlight) -> io::Result<()> {
+        let rebuild = match &*self {
+            Self::Pulse(window) => {
+                config.effect != Effect::Pulse || window.size != config.diameter as i32 + 40
+            }
+            Self::Spotlight(_) => config.effect != Effect::Spotlight,
+            Self::Crosshair(_) => config.effect != Effect::Crosshair,
+            Self::Shapes(window) => {
+                window.effect != config.effect || window.surface.size != ShapeOverlay::size(config)
+            }
+        };
+        if rebuild {
+            self.hide();
+            *self = Self::new(config)?;
+        }
+        match self {
+            Self::Pulse(window) => window.draw(progress, config),
+            Self::Spotlight(windows) => windows.draw(progress, config),
+            Self::Crosshair(windows) => windows.draw(progress, config),
+            Self::Shapes(window) => window.draw(progress, config),
+        }
+    }
+}
+
+#[cfg(test)]
+mod effect_animation_tests {
+    use super::*;
+    #[test]
+    fn spotlight_hole_clips_to_desktop_with_negative_origin() {
+        let bounds = RECT {
+            left: -1920,
+            top: -200,
+            right: 1920,
+            bottom: 1080,
+        };
+        let hole = spotlight_hole(POINT { x: -1910, y: -190 }, bounds, 100);
+        assert_eq!(
+            (hole.left, hole.top, hole.right, hole.bottom),
+            (0, 0, 111, 111)
+        );
+        let hole = spotlight_hole(POINT { x: 1919, y: 1079 }, bounds, 100);
+        assert_eq!(
+            (hole.left, hole.top, hole.right, hole.bottom),
+            (3739, 1179, 3840, 1280)
+        );
+    }
+    #[test]
+    fn fade_starts_and_ends_transparent_without_overshoot() {
+        assert_eq!(envelope(0.0), 0.0);
+        assert_eq!(envelope(1.0), 0.0);
+        assert_eq!(envelope(0.5), 1.0);
+        for step in 0..=100 {
+            assert!((0.0..=1.0).contains(&envelope(step as f32 / 100.0)));
+        }
     }
 }

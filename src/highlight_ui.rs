@@ -1,6 +1,6 @@
 use crate::{
     locator::Locator,
-    settings::{Highlight, Settings, Trigger},
+    settings::{Effect, Highlight, Settings, Trigger},
 };
 use eframe::egui::{self, Color32, RichText, Stroke};
 
@@ -184,44 +184,67 @@ impl Editor {
                 if let Some(notice) = &self.notice { ui.label(notice); }
                 ui.weak("Keys are passed through to other apps. Avoid shortcuts already in use.");
                 ui.add_space(4.0);
+                ui.label(RichText::new("Effect").strong());
+                egui::ComboBox::from_id_salt("locator-effect").selected_text(match settings.highlight.effect { Effect::Pulse => "Pulse", Effect::Spotlight => "Spotlight", Effect::Crosshair => "Crosshair", Effect::Orbit => "Orbit", Effect::FocusBrackets => "Focus brackets" }).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut settings.highlight.effect, Effect::Pulse, "Pulse");
+                    ui.selectable_value(&mut settings.highlight.effect, Effect::Spotlight, "Spotlight");
+                    ui.selectable_value(&mut settings.highlight.effect, Effect::Crosshair, "Crosshair");
+                    ui.selectable_value(&mut settings.highlight.effect, Effect::Orbit, "Orbit");
+                    ui.selectable_value(&mut settings.highlight.effect, Effect::FocusBrackets, "Focus brackets");
+                });
+                slider(ui, &mut settings.highlight.duration_ms, 200..=3000, "Duration (ms)", 1000);
+                if settings.highlight.effect == Effect::Pulse {
                 slider(ui, &mut settings.highlight.diameter, 48..=400, "Size (px)", 164);
-                slider(ui, &mut settings.highlight.duration_ms, 200..=3000, "Duration (ms)", 750);
+
                 slider(ui, &mut settings.highlight.rings, 1..=10, "Rings", Highlight::default().rings);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Color presets");
-                    egui::ComboBox::from_id_salt("color-presets").selected_text(self.preset.unwrap_or("Choose preset")).show_ui(ui, |ui| {
-                    for (name, colors) in [
-                        ("Rainbow", vec![[255,70,80], [255,150,50], [255,225,60], [80,220,110], [60,190,255], [95,100,255], [205,80,240]]),
-                        ("Ocean", vec![[40,130,255], [50,220,230], [140,245,255]]),
-                        ("Blossom", vec![[255,180,210], [245,105,170], [195,155,240]]),
-                        ("Ice", vec![[235,250,255], [100,220,255], [100,150,255]]),
-                        ("Forest", vec![[40,170,100], [140,225,85], [225,245,130]]),
-                        ("Neon", vec![[255,45,190], [85,255,170], [120,85,255]]),
-                        ("Fire", vec![[255,55,35], [255,140,25], [255,225,100]]),
-                    ] {
-                        if ui.selectable_label(self.preset == Some(name), name).clicked() {
-                            self.preset = Some(name);
-                            ui.close_menu();
-                            settings.highlight.rings = colors.len() as u32;
-                            settings.highlight.ring_colors = (0..10).map(|index| colors[index % colors.len()]).collect();
-                        }
+                self.effect_colors(ui, &mut settings.highlight);
+                } else if settings.highlight.effect == Effect::Spotlight {
+                    slider(ui, &mut settings.highlight.spotlight_size, 80..=600, "Clear area size (px)", 240);
+                    slider(ui, &mut settings.highlight.dimming, 10..=90, "Dimming (%)", 60);
+                    slider(ui, &mut settings.highlight.softness, 0..=80, "Edge softness (px)", 24);
+                    if crate::design::button(ui, "Reset spotlight").clicked() {
+                        let defaults = Highlight::default();
+                        settings.highlight.spotlight_size = defaults.spotlight_size;
+                        settings.highlight.dimming = defaults.dimming;
+                        settings.highlight.softness = defaults.softness;
                     }
+                } else if settings.highlight.effect == Effect::Orbit {
+                    slider(ui, &mut settings.highlight.orbit_radius, 20..=160, "Orbit radius (px)", 48);
+                    slider(ui, &mut settings.highlight.orbit_speed, 25..=300, "Speed (%; 100 = 1 turn/s)", 100);
+                    slider(ui, &mut settings.highlight.orbit_count, 1..=10, "Points", 3);
+                    slider(ui, &mut settings.highlight.orbit_dot_size, 4..=24, "Point size (px)", 10);
+                    slider(ui, &mut settings.highlight.orbit_trail, 0..=100, "Trail (%)", 45);
+                    self.effect_colors(ui, &mut settings.highlight);
+                } else if settings.highlight.effect == Effect::FocusBrackets {
+                    slider(ui, &mut settings.highlight.brackets_size, 32..=240, "Focus size (px)", 80);
+                    slider(ui, &mut settings.highlight.brackets_travel, 0..=120, "Inward travel (px)", 60);
+                    slider(ui, &mut settings.highlight.brackets_width, 1..=12, "Line width (px)", 4);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Bracket color");
+                        crate::color_picker::edit(ui, &mut settings.highlight.brackets_color);
+                        if crate::design::compact_reset(ui).clicked() { settings.highlight.brackets_color = Highlight::default().brackets_color; }
                     });
-                    if crate::design::button(ui, "Reset colors").clicked() { settings.highlight.color = Highlight::default().color; settings.highlight.ring_colors.clear(); self.preset = None; }
-                });
-                let config = &mut settings.highlight;
-                while config.ring_colors.len() < config.rings as usize { config.ring_colors.push(config.color); }
-                let groups = if ui.available_width() >= 344.0 { 2 } else { 1 };
-                egui::Grid::new("ring-color-grid").min_col_width(0.0).num_columns(groups * 3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
-                    for index in 0..config.rings as usize {
-
-                            ui.add(egui::Label::new(format!("Ring {}", index + 1)).wrap_mode(egui::TextWrapMode::Extend));
-                            if ui.push_id(("ring", index), |ui| crate::color_picker::edit(ui, &mut config.ring_colors[index])).inner.changed() { self.preset = None; }
-                            if crate::design::compact_reset(ui).clicked() { config.ring_colors[index] = Highlight::default().color; self.preset = None; }
-
-                        if (index + 1) % groups == 0 { ui.end_row(); }
+                } else {
+                    slider(ui, &mut settings.highlight.crosshair_width, 1..=12, "Line width (px)", 3);
+                    slider(ui, &mut settings.highlight.crosshair_gap, 0..=100, "Cursor gap (px)", 24);
+                    slider(ui, &mut settings.highlight.crosshair_opacity, 10..=100, "Opacity (%)", 90);
+                    ui.checkbox(&mut settings.highlight.crosshair_fullscreen, "Full screen lines");
+                    if !settings.highlight.crosshair_fullscreen { slider(ui, &mut settings.highlight.crosshair_length, 100..=1600, "Line length (px)", 400); }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Line color");
+                        crate::color_picker::edit(ui, &mut settings.highlight.crosshair_color);
+                        if crate::design::compact_reset(ui).clicked() { settings.highlight.crosshair_color = Highlight::default().crosshair_color; }
+                    });
+                    if crate::design::button(ui, "Reset crosshair").clicked() {
+                        let defaults = Highlight::default();
+                        settings.highlight.crosshair_width = defaults.crosshair_width;
+                        settings.highlight.crosshair_gap = defaults.crosshair_gap;
+                        settings.highlight.crosshair_opacity = defaults.crosshair_opacity;
+                        settings.highlight.crosshair_fullscreen = defaults.crosshair_fullscreen;
+                        settings.highlight.crosshair_length = defaults.crosshair_length;
+                        settings.highlight.crosshair_color = defaults.crosshair_color;
                     }
-                });
+                }
                 ui.horizontal_wrapped(|ui| {
                     if crate::design::button(ui, "Preview").clicked() { self.preview_started = Some(now); }
                     if ui.add_enabled(locator.is_some() && settings.ctrl_highlight, crate::design::ThemedButton::new("Test at cursor")).clicked() { if let Some(locator) = locator { locator.preview(); } }
@@ -278,35 +301,232 @@ impl Editor {
             }
         }
     }
+    fn effect_colors(&mut self, ui: &mut egui::Ui, config: &mut Highlight) {
+        let orbit = config.effect == Effect::Orbit;
+        let count = |config: &Highlight| if orbit { config.orbit_count } else { config.rings } as usize;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Color presets");
+            egui::ComboBox::from_id_salt("color-presets")
+                .selected_text(self.preset.unwrap_or("Choose preset"))
+                .show_ui(ui, |ui| {
+                    for (name, colors) in [
+                        (
+                            "Rainbow",
+                            vec![
+                                [255, 70, 80],
+                                [255, 150, 50],
+                                [255, 225, 60],
+                                [80, 220, 110],
+                                [60, 190, 255],
+                                [95, 100, 255],
+                                [205, 80, 240],
+                            ],
+                        ),
+                        (
+                            "Ocean",
+                            vec![[40, 130, 255], [50, 220, 230], [140, 245, 255]],
+                        ),
+                        (
+                            "Blossom",
+                            vec![[255, 180, 210], [245, 105, 170], [195, 155, 240]],
+                        ),
+                        (
+                            "Ice",
+                            vec![[235, 250, 255], [100, 220, 255], [100, 150, 255]],
+                        ),
+                        (
+                            "Forest",
+                            vec![[40, 170, 100], [140, 225, 85], [225, 245, 130]],
+                        ),
+                        ("Neon", vec![[255, 45, 190], [85, 255, 170], [120, 85, 255]]),
+                        ("Fire", vec![[255, 55, 35], [255, 140, 25], [255, 225, 100]]),
+                    ] {
+                        if ui
+                            .selectable_label(self.preset == Some(name), name)
+                            .clicked()
+                        {
+                            self.preset = Some(name);
+                            ui.close_menu();
+                            if orbit {
+                                config.orbit_count = colors.len() as u32;
+                            } else {
+                                config.rings = colors.len() as u32;
+                            }
+                            config.ring_colors =
+                                (0..10).map(|index| colors[index % colors.len()]).collect();
+                        }
+                    }
+                });
+            if crate::design::button(ui, "Reset colors").clicked() {
+                config.color = Highlight::default().color;
+                config.ring_colors.clear();
+                self.preset = None;
+            }
+        });
+        while config.ring_colors.len() < count(config) {
+            config.ring_colors.push(config.color);
+        }
+        let groups = if ui.available_width() >= 344.0 { 2 } else { 1 };
+        egui::Grid::new("ring-color-grid")
+            .min_col_width(0.0)
+            .num_columns(groups * 3)
+            .spacing(egui::vec2(8.0, 6.0))
+            .show(ui, |ui| {
+                for index in 0..count(config) {
+                    ui.add(
+                        egui::Label::new(format!(
+                            "{} {}",
+                            if orbit { "Point" } else { "Ring" },
+                            index + 1
+                        ))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                    );
+                    if ui
+                        .push_id(("ring", index), |ui| {
+                            crate::color_picker::edit(ui, &mut config.ring_colors[index])
+                        })
+                        .inner
+                        .changed()
+                    {
+                        self.preset = None;
+                    }
+                    if crate::design::compact_reset(ui).clicked() {
+                        config.ring_colors[index] = Highlight::default().color;
+                        self.preset = None;
+                    }
+
+                    if (index + 1) % groups == 0 {
+                        ui.end_row();
+                    }
+                }
+            });
+    }
     fn preview(&mut self, ui: &mut egui::Ui, config: &Highlight, now: f64) {
         let (rect, _) = ui.allocate_exact_size(
             egui::vec2(ui.available_width().min(190.0), 90.0),
             egui::Sense::hover(),
         );
         let painter = ui.painter();
-        painter.rect_filled(rect, 10.0, ui.visuals().extreme_bg_color);
+        let preview_bg = if config.effect == Effect::Spotlight {
+            ui.visuals().widgets.inactive.bg_fill
+        } else {
+            ui.visuals().extreme_bg_color
+        };
+        painter.rect_filled(rect, 10.0, preview_bg);
         let center = rect.center();
         if let Some(started) = self.preview_started {
             let progress = ((now - started) * 1000.0 / config.duration_ms as f64) as f32;
             if progress < 1.0 {
-                let scale = ((rect.width().min(rect.height()) - 18.0)
-                    / (config.diameter as f32 + 32.0))
-                    .min(1.0);
-                let radius = (12.0 + (config.diameter as f32 / 2.0 - 12.0) * progress) * scale;
-                let fade = (1.0 - progress).powf(0.65);
-                for ring in 0..config.rings {
-                    let rgb = config.ring_color(ring);
-                    for glow in (1..=4).rev() {
-                        let alpha = (fade * if glow == 1 { 240.0 } else { 22.0 }) as u8;
-                        painter.circle_stroke(
-                            center,
-                            config.ring_radius(radius, ring),
-                            Stroke::new(
-                                glow as f32 * 1.5 * scale,
-                                Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha),
-                            ),
-                        );
+                let fade =
+                    (progress / 0.1).clamp(0.0, 1.0) * ((1.0 - progress) / 0.25).clamp(0.0, 1.0);
+                if config.effect == Effect::Pulse {
+                    let scale = ((rect.width().min(rect.height()) - 18.0)
+                        / (config.diameter as f32 + 32.0))
+                        .min(1.0);
+                    let radius = (12.0 + (config.diameter as f32 / 2.0 - 12.0) * progress) * scale;
+                    let fade = (1.0 - progress).powf(0.65);
+                    for ring in 0..config.rings {
+                        let rgb = config.ring_color(ring);
+                        for glow in (1..=4).rev() {
+                            let alpha = (fade * if glow == 1 { 240.0 } else { 22.0 }) as u8;
+                            painter.circle_stroke(
+                                center,
+                                config.ring_radius(radius, ring),
+                                Stroke::new(
+                                    glow as f32 * 1.5 * scale,
+                                    Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], alpha),
+                                ),
+                            );
+                        }
                     }
+                } else if config.effect == Effect::Spotlight {
+                    let painter = painter.with_clip_rect(rect);
+                    let dim = config.dimming as f32 / 100.0 * fade;
+                    painter.rect_filled(rect, 10.0, Color32::from_black_alpha((dim * 255.0) as u8));
+                    let radius = config.spotlight_size as f32 / 1200.0 * rect.height();
+                    let softness = config.softness as f32 / 600.0 * rect.height();
+                    let base = preview_bg;
+                    for step in (0..=20).rev() {
+                        let factor = step as f32 / 20.0;
+                        let color = Color32::from_rgba_unmultiplied(
+                            base.r(),
+                            base.g(),
+                            base.b(),
+                            ((1.0 - factor) * 255.0) as u8,
+                        );
+                        painter.circle_filled(center, radius + softness * factor, color);
+                    }
+                } else if matches!(config.effect, Effect::Orbit | Effect::FocusBrackets) {
+                    let painter = painter.with_clip_rect(rect);
+                    let scale = ((rect.width().min(rect.height()) - 14.0)
+                        / (crate::effect_shapes::extent(config) * 2.0))
+                        .min(1.0);
+                    for shape in crate::effect_shapes::segments(config, progress) {
+                        let rgb = shape.color;
+                        let a = center + egui::vec2(shape.a[0], shape.a[1]) * scale;
+                        let b = center + egui::vec2(shape.b[0], shape.b[1]) * scale;
+                        let color = Color32::from_rgba_unmultiplied(
+                            rgb[0],
+                            rgb[1],
+                            rgb[2],
+                            (fade * shape.alpha * 255.0) as u8,
+                        );
+                        if shape.a == shape.b {
+                            painter.circle_filled(a, shape.radius * scale, color);
+                        } else {
+                            painter.line_segment(
+                                [a, b],
+                                Stroke::new((shape.radius * 2.0 * scale).max(0.5), color),
+                            );
+                            painter.circle_filled(a, shape.radius * scale, color);
+                            painter.circle_filled(b, shape.radius * scale, color);
+                        }
+                    }
+                } else {
+                    let painter = painter.with_clip_rect(rect);
+                    let rgb = config.crosshair_color;
+                    let color = Color32::from_rgba_unmultiplied(
+                        rgb[0],
+                        rgb[1],
+                        rgb[2],
+                        (fade * config.crosshair_opacity as f32 * 2.55) as u8,
+                    );
+                    let gap = config.crosshair_gap as f32 * 0.15;
+                    let width = (config.crosshair_width as f32 * 0.4).max(1.0);
+                    let half = if config.crosshair_fullscreen {
+                        rect.width()
+                    } else {
+                        config.crosshair_length as f32 * 0.15
+                    };
+                    let stroke = Stroke::new(width, color);
+                    painter.line_segment(
+                        [
+                            center - egui::vec2(half / 2.0, 0.0),
+                            center - egui::vec2(gap, 0.0),
+                        ],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [
+                            center + egui::vec2(gap, 0.0),
+                            center + egui::vec2(half / 2.0, 0.0),
+                        ],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [
+                            center - egui::vec2(0.0, half / 2.0),
+                            center - egui::vec2(0.0, gap),
+                        ],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [
+                            center + egui::vec2(0.0, gap),
+                            center + egui::vec2(0.0, half / 2.0),
+                        ],
+                        stroke,
+                    );
                 }
                 ui.ctx().request_repaint();
             } else {
