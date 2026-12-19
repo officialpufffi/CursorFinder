@@ -17,6 +17,10 @@ Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray m
 
 Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 
+Enable **Start with Windows** under **General** to launch quietly in the tray when you sign in. If you move a portable copy, use **Use this copy** to update its startup path.
+
+Under **General → Excluded apps**, choose an open app or browse for an executable. Effects pause only while that app is in the foreground. **Track apps**, enabled by default, remembers opened apps locally so you can add them later. Search either list, then drag an app across or select it and use the arrows. Turning tracking off stops collection and keeps the existing history.
+
 ## Settings
 
 Settings are saved in `%LOCALAPPDATA%\CursorFinder\settings.json`. Launch with `--portable` to keep them next to the executable instead.

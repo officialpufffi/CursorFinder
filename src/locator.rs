@@ -59,6 +59,10 @@ struct Control {
     shake: Shake,
     recording: bool,
     magnify_active: bool,
+    excluded_apps: Vec<String>,
+    blocked: bool,
+    track_apps: bool,
+    observed_apps: Vec<String>,
     capture_epoch: u64,
     window: isize,
     recorded: Option<Vec<u32>>,
@@ -144,6 +148,8 @@ impl Locator {
         enabled: bool,
         config: Highlight,
         shake: Shake,
+        excluded_apps: Vec<String>,
+        track_apps: bool,
         ctx: eframe::egui::Context,
         window: isize,
     ) -> Result<Self, String> {
@@ -154,6 +160,10 @@ impl Locator {
             shake,
             recording: false,
             magnify_active: false,
+            excluded_apps,
+            blocked: false,
+            track_apps,
+            observed_apps: Vec::new(),
             capture_epoch: 0,
             window,
             recorded: None,
@@ -189,7 +199,14 @@ impl Locator {
             }
         }
     }
-    pub fn configure(&self, enabled: bool, mut config: Highlight, mut shake: Shake) {
+    pub fn configure(
+        &self,
+        enabled: bool,
+        mut config: Highlight,
+        mut shake: Shake,
+        excluded_apps: Vec<String>,
+        track_apps: bool,
+    ) {
         config.sanitize();
         shake.sanitize();
         {
@@ -197,12 +214,18 @@ impl Locator {
             control.enabled = enabled;
             control.config = config;
             control.shake = shake;
+            control.excluded_apps = excluded_apps;
+            control.track_apps = track_apps;
             control.capture_epoch = control.capture_epoch.wrapping_add(1);
         }
         unsafe {
             PostThreadMessageW(self.thread_id, WM_APP + 48, 0, 0);
         }
     }
+    pub fn take_observed_apps(&self) -> Vec<String> {
+        std::mem::take(&mut self.shared.lock().unwrap().observed_apps)
+    }
+
     pub fn preview(&self) {
         unsafe {
             PostThreadMessageW(self.thread_id, HIGHLIGHT, 0, 0);
@@ -243,6 +266,72 @@ impl Drop for Locator {
         }
     }
 }
+struct TrackingWorker {
+    stop: Arc<AtomicBool>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl TrackingWorker {
+    fn start(shared: Shared) -> io::Result<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = Arc::clone(&stop);
+        let worker = thread::Builder::new()
+            .name("cursor-app-tracking".into())
+            .spawn(move || {
+                let mut seen = std::collections::BTreeSet::new();
+                let mut last_scan: Option<Instant> = None;
+                while !worker_stop.load(Ordering::Acquire) {
+                    let tracking = shared.lock().unwrap().track_apps;
+                    if tracking
+                        && last_scan.is_none_or(|tick| tick.elapsed() >= Duration::from_secs(3))
+                    {
+                        last_scan = Some(Instant::now());
+                        let paths = crate::exclusions::running_paths();
+                        let running: std::collections::BTreeSet<_> =
+                            paths.iter().map(|path| path.to_lowercase()).collect();
+                        seen.retain(|path| running.contains(path));
+                        let notify = {
+                            let mut control = shared.lock().unwrap();
+                            let mut changed = false;
+                            if control.track_apps {
+                                for path in paths {
+                                    if seen.insert(path.to_lowercase()) {
+                                        control.observed_apps.push(path);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                            changed.then(|| (control.ctx.clone(), control.window))
+                        };
+                        if let Some((ctx, window)) = notify {
+                            ctx.request_repaint();
+                            unsafe {
+                                PostMessageW(window as _, WM_PAINT, 0, 0);
+                            }
+                        }
+                    }
+                    if !tracking {
+                        last_scan = None;
+                    }
+                    thread::sleep(Duration::from_millis(250));
+                }
+            })?;
+        Ok(Self {
+            stop,
+            worker: Some(worker),
+        })
+    }
+}
+
+impl Drop for TrackingWorker {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 struct InputWorker {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
@@ -258,6 +347,7 @@ impl InputWorker {
                 let mut shake = crate::shake::Detector::default();
                 let mut epoch = 0;
                 let mut previous_point = None;
+                let mut foreground = crate::exclusions::Foreground::default();
                 let mut previous = [false; 256];
                 while !worker_stop.load(Ordering::Acquire) {
                     let mut current = [false; 256];
@@ -270,6 +360,8 @@ impl InputWorker {
                     let mut notify = None;
                     let mut fire = false;
                     let mut fire_shake = false;
+                    let mut exclusion_changed = false;
+                    let foreground_path = foreground.path();
                     let cursor = cursor_info();
                     let point = cursor
                         .as_ref()
@@ -278,13 +370,23 @@ impl InputWorker {
 
                     {
                         let mut control = shared.lock().unwrap();
+                        let blocked = foreground_path.is_some_and(|path| {
+                            crate::exclusions::matches(path, &control.excluded_apps)
+                        });
+                        if blocked != control.blocked {
+                            control.blocked = blocked;
+                            control.capture_epoch = control.capture_epoch.wrapping_add(1);
+                            taps = Taps::default();
+                            shake.clear();
+                            exclusion_changed = true;
+                        }
                         follow =
                             control.magnify_active && point.is_some() && point != previous_point;
                         if epoch != control.capture_epoch {
                             shake = crate::shake::Detector::default();
                             epoch = control.capture_epoch;
                         }
-                        if control.shake.enabled && !control.recording {
+                        if control.shake.enabled && !control.recording && !control.blocked {
                             if let Some(cursor) = cursor {
                                 fire_shake = shake.sample(
                                     [cursor.ptScreenPos.x as f32, cursor.ptScreenPos.y as f32],
@@ -301,13 +403,24 @@ impl InputWorker {
                             for key in 8..=254 {
                                 if current[key] != previous[key] && current[key] == down {
                                     let recording = control.recording;
-                                    fire |=
-                                        taps.key(key as u32, down, &mut control, Instant::now());
+                                    if !control.blocked || recording {
+                                        fire |= taps.key(
+                                            key as u32,
+                                            down,
+                                            &mut control,
+                                            Instant::now(),
+                                        );
+                                    }
                                     if recording && !control.recording {
                                         notify = Some(control.window);
                                     }
                                 }
                             }
+                        }
+                    }
+                    if exclusion_changed {
+                        unsafe {
+                            PostThreadMessageW(thread_id, WM_APP + 53, 0, 0);
                         }
                     }
                     if let Some(window) = notify {
@@ -361,6 +474,7 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
     }
     let thread_id = unsafe { GetCurrentThreadId() };
     let _input = InputWorker::start(Arc::clone(&shared), thread_id)?;
+    let _tracking = TrackingWorker::start(Arc::clone(&shared))?;
     let _ = ready.send(Ok(thread_id));
     let mut started: Option<Instant> = None;
     let mut shake_overlay = shake_effects::ShakeOverlay::default();
@@ -374,18 +488,19 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
         if status == -1 {
             break Err(io::Error::last_os_error());
         }
-        let (enabled, recording, config, shake) = {
+        let (enabled, recording, config, shake, blocked) = {
             let control = shared.lock().unwrap();
             (
                 control.enabled,
                 control.recording,
                 control.config.clone(),
                 control.shake.clone(),
+                control.blocked,
             )
         };
         keyboard_extra.configure(config.effect);
         let visible = cursor_visible();
-        if !enabled || recording || !visible {
+        if !enabled || recording || !visible || blocked {
             started = None;
             overlay.hide();
             keyboard_extra.hide();
@@ -412,7 +527,7 @@ fn run(shared: Shared, ready: &mpsc::SyncSender<Result<u32, String>>) -> io::Res
             }
         }
         shake_overlay.configure(shake.effect);
-        if !shake.enabled || recording || !visible {
+        if !shake.enabled || recording || !visible || blocked {
             shake_overlay.hide();
         } else if message.message == SHAKE {
             if shake.effect == Effect::Magnify && config.effect == Effect::Magnify {
@@ -701,6 +816,10 @@ mod tests {
             shake: Shake::default(),
             recording: false,
             magnify_active: false,
+            excluded_apps: Vec::new(),
+            blocked: false,
+            track_apps: false,
+            observed_apps: Vec::new(),
             capture_epoch: 0,
             window,
             recorded: None,
@@ -1331,4 +1450,23 @@ mod effect_animation_tests {
             assert!((0.0..=1.0).contains(&envelope(step as f32 / 100.0)));
         }
     }
+}
+
+pub(crate) fn app_icon_image(icon: HICON) -> Option<eframe::egui::ColorImage> {
+    let surface = magnify::capture_pixels(icon, 32, 32).ok()?;
+    let pixels = unsafe { std::slice::from_raw_parts(surface.pixels, 1024) };
+    Some(eframe::egui::ColorImage {
+        size: [32, 32],
+        pixels: pixels
+            .iter()
+            .map(|pixel| {
+                eframe::egui::Color32::from_rgba_premultiplied(
+                    (pixel >> 16) as u8,
+                    (pixel >> 8) as u8,
+                    *pixel as u8,
+                    (pixel >> 24) as u8,
+                )
+            })
+            .collect(),
+    })
 }

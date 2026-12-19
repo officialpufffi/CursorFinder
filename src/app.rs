@@ -23,6 +23,7 @@ pub struct CursorFinder {
     _tray: TrayIcon,
     locator: Option<crate::locator::Locator>,
     highlight_editor: crate::highlight_ui::Editor,
+    update_panel: crate::update_ui::UpdatePanel,
 }
 
 impl CursorFinder {
@@ -78,6 +79,8 @@ impl CursorFinder {
             settings.ctrl_highlight,
             settings.highlight.clone(),
             settings.shake.clone(),
+            settings.excluded_apps.clone(),
+            settings.track_apps,
             cc.egui_ctx.clone(),
             window,
         ) {
@@ -102,6 +105,7 @@ impl CursorFinder {
             _tray: tray,
             locator,
             highlight_editor: crate::highlight_ui::Editor::default(),
+            update_panel: crate::update_ui::UpdatePanel::default(),
         })
     }
 }
@@ -128,6 +132,24 @@ impl eframe::App for CursorFinder {
                 self.error = Some(error);
             }
         }
+        if let Some(locator) = &self.locator {
+            let observed = locator.take_observed_apps();
+            let mut changed = false;
+            if self.settings.track_apps {
+                for path in observed {
+                    if !crate::exclusions::matches(&path, &self.settings.tracked_apps) {
+                        self.settings.tracked_apps.push(path);
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                self.error = self.settings.save().err();
+            }
+        }
+        let previous_tracking = self.settings.track_apps;
+        let previous_history = self.settings.tracked_apps.clone();
+        let previous_excluded = self.settings.excluded_apps.clone();
         let previous_shake = self.settings.shake.clone();
         let previous_ctrl = self.settings.ctrl_highlight;
         let previous_highlight = self.settings.highlight.clone();
@@ -232,7 +254,7 @@ impl eframe::App for CursorFinder {
                         self.highlight_editor
                             .show(ui, &mut self.settings, self.locator.as_ref());
                         ui.add_space(12.0);
-                        ui.label(RichText::new("Development preview").size(12.0).weak());
+                        self.update_panel.show(ui, &mut self.settings);
                         ui.add_space(12.0);
                         ui.label(
                             RichText::new(
@@ -259,12 +281,17 @@ impl eframe::App for CursorFinder {
         if previous_ctrl != self.settings.ctrl_highlight
             || previous_highlight != self.settings.highlight
             || previous_shake != self.settings.shake
+            || previous_excluded != self.settings.excluded_apps
+            || previous_tracking != self.settings.track_apps
+            || previous_history != self.settings.tracked_apps
         {
             if let Some(locator) = &self.locator {
                 locator.configure(
                     self.settings.ctrl_highlight,
                     self.settings.highlight.clone(),
                     self.settings.shake.clone(),
+                    self.settings.excluded_apps.clone(),
+                    self.settings.track_apps,
                 );
             }
             self.error = self.settings.save().err();

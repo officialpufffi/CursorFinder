@@ -2,7 +2,7 @@ use crate::{
     locator::Locator,
     settings::{Effect, EffectStyle, Highlight, Settings, Trigger},
 };
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, RichText};
 
 #[derive(Default)]
 pub struct Editor {

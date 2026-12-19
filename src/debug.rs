@@ -108,6 +108,20 @@ pub fn menu(ui: &mut egui::Ui) {
         ui.checkbox(&mut state.layout_bounds, "Show layout bounds");
         ui.checkbox(&mut state.show_window_size, "Show window size");
         ui.separator();
+        let update_id = egui::Id::new("debug-update-available");
+        let mut available = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(update_id))
+            .unwrap_or(false);
+        if ui
+            .checkbox(&mut available, "Simulate available update")
+            .changed()
+        {
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(update_id, available));
+            ui.ctx().request_repaint();
+        }
+        ui.separator();
         if ui.button("Window size...").clicked() {
             state.size_window = true;
             state.focus_size = true;
@@ -143,6 +157,20 @@ pub fn panels(ctx: &egui::Context) {
     let mut size_open = state.size_window;
     debug_window(ctx, "Window size", &mut size_open, [320.0, 250.0], |ui| {
         ui.checkbox(&mut state.show_window_size, "Show window size");
+        ui.separator();
+        let update_id = egui::Id::new("debug-update-available");
+        let mut available = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(update_id))
+            .unwrap_or(false);
+        if ui
+            .checkbox(&mut available, "Simulate available update")
+            .changed()
+        {
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(update_id, available));
+            ui.ctx().request_repaint();
+        }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.label("W");

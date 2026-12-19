@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod autostart;
+#[cfg(windows)]
 mod color_picker;
 #[cfg(all(windows, debug_assertions))]
 mod debug;
@@ -13,6 +15,8 @@ mod effect_preview;
 #[cfg(windows)]
 mod effect_shapes;
 #[cfg(windows)]
+mod exclusions;
+#[cfg(windows)]
 mod highlight_ui;
 #[cfg(windows)]
 mod instance;
@@ -22,6 +26,8 @@ mod locator;
 mod settings;
 #[cfg(windows)]
 mod shake;
+#[cfg(windows)]
+mod update_ui;
 
 #[cfg(windows)]
 const DEFAULT_WINDOW_SIZE: [f32; 2] = [900.0, 650.0];

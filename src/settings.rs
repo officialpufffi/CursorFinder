@@ -16,6 +16,9 @@ pub struct Settings {
     pub ctrl_highlight: bool,
     pub highlight: Highlight,
     pub shake: Shake,
+    pub excluded_apps: Vec<String>,
+    pub track_apps: bool,
+    pub tracked_apps: Vec<String>,
 }
 
 impl<'de> Deserialize<'de> for Settings {
@@ -27,6 +30,9 @@ impl<'de> Deserialize<'de> for Settings {
             ctrl_highlight: bool,
             highlight: Highlight,
             shake: Shake,
+            excluded_apps: Vec<String>,
+            track_apps: bool,
+            tracked_apps: Vec<String>,
         }
         impl Default for Saved {
             fn default() -> Self {
@@ -36,6 +42,9 @@ impl<'de> Deserialize<'de> for Settings {
                     ctrl_highlight: settings.ctrl_highlight,
                     highlight: settings.highlight,
                     shake: settings.shake,
+                    excluded_apps: settings.excluded_apps,
+                    track_apps: settings.track_apps,
+                    tracked_apps: settings.tracked_apps,
                 }
             }
         }
@@ -59,6 +68,9 @@ impl<'de> Deserialize<'de> for Settings {
             ctrl_highlight: saved.ctrl_highlight,
             highlight: saved.highlight,
             shake: saved.shake,
+            excluded_apps: saved.excluded_apps,
+            track_apps: saved.track_apps,
+            tracked_apps: saved.tracked_apps,
         })
     }
 }
@@ -116,6 +128,9 @@ impl Default for Settings {
             ctrl_highlight: true,
             highlight: Highlight::default(),
             shake: Shake::default(),
+            excluded_apps: Vec::new(),
+            track_apps: true,
+            tracked_apps: Vec::new(),
         }
     }
 }

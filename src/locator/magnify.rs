@@ -262,7 +262,7 @@ fn scale_image(source: &Overlay, destination: &Overlay, width: i32, height: i32)
     Ok(())
 }
 
-fn capture_pixels(handle: HICON, width: i32, height: i32) -> io::Result<Overlay> {
+pub(super) fn capture_pixels(handle: HICON, width: i32, height: i32) -> io::Result<Overlay> {
     let surface = Overlay::rectangle(width, height)?;
     let pixels =
         unsafe { std::slice::from_raw_parts_mut(surface.pixels, (width * height) as usize) };
