@@ -32,6 +32,10 @@ pub struct Release {
 
 impl Release {
     pub fn asset(&self) -> Option<&Asset> {
+        self.asset_for(installation_dir().is_some())
+    }
+
+    fn asset_for(&self, installed: bool) -> Option<&Asset> {
         let arch = std::env::consts::ARCH;
         self.assets
             .iter()
@@ -50,13 +54,66 @@ impl Release {
                 };
                 correct_arch
                     && name.starts_with("cursorfinder")
-                    && !["source", "setup", "installer", "linux", "macos"]
+                    && (!installed || name.ends_with(".exe"))
+                    && (name.contains("setup") || name.contains("installer")) == installed
+                    && !["source", "linux", "macos"]
                         .iter()
                         .any(|part| name.contains(part))
                     && (name.ends_with(".exe") || name.ends_with(".zip"))
             })
             .min_by_key(|asset| !asset.name.to_ascii_lowercase().ends_with(".exe"))
     }
+}
+
+pub(crate) fn installation_dir() -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let wide = |value: &str| value.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+    let key = wide("Software\\CursorFinder");
+    let name = wide("InstallPath");
+    let mut length = 0;
+    if unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut length,
+        )
+    } != 0
+        || length == 0
+        || length > 65536
+    {
+        return None;
+    }
+    let mut value = vec![0_u16; length as usize / 2 + 1];
+    if unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            value.as_mut_ptr().cast(),
+            &mut length,
+        )
+    } != 0
+    {
+        return None;
+    }
+    let end = value
+        .iter()
+        .position(|value| *value == 0)
+        .unwrap_or(value.len());
+    let path = PathBuf::from(String::from_utf16(&value[..end]).ok()?);
+    let current = std::env::current_exe().ok()?;
+    let registered = path.canonicalize().ok()?;
+    let actual = current.parent()?.canonicalize().ok()?;
+    registered
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&actual.to_string_lossy())
+        .then_some(path)
 }
 
 pub fn version(text: &str) -> Option<[u64; 3]> {
@@ -91,7 +148,7 @@ impl Default for Client {
             let marker = PathBuf::from(format!("{}.update-error", path.display()));
             if marker.is_file() {
                 let _ = std::fs::remove_file(marker);
-                Some("The update could not be installed. The previous version was kept.".to_owned())
+                Some("The update could not be installed. Please try again.".to_owned())
             } else {
                 None
             }
@@ -233,6 +290,7 @@ try {
 }
 
 fn download(asset: &Asset) -> Result<PathBuf, String> {
+    let installed = installation_dir().is_some();
     if !asset
         .browser_download_url
         .starts_with("https://github.com/officialpufffi/CursorFinder/releases/download/")
@@ -300,13 +358,20 @@ try {
     };
     if bytes.get(..2) != Some(b"MZ")
         || bytes.get(pe..pe.saturating_add(4)) != Some(b"PE\0\0")
-        || bytes.get(pe.saturating_add(4)..pe.saturating_add(6))
-            != Some(machine.to_le_bytes().as_slice())
+        || (!installed
+            && bytes.get(pe.saturating_add(4)..pe.saturating_add(6))
+                != Some(machine.to_le_bytes().as_slice()))
     {
         let _ = std::fs::remove_dir_all(&folder);
         return Err("The update does not match this Windows architecture.".into());
     }
-    Ok(exe)
+    if installed {
+        let setup = folder.join("CursorFinder-Setup.exe");
+        std::fs::rename(&exe, &setup).map_err(|_| "Could not prepare the update installer.")?;
+        Ok(setup)
+    } else {
+        Ok(exe)
+    }
 }
 
 pub fn install(path: &Path) -> Result<(), String> {
@@ -332,12 +397,19 @@ $replaced = $false
 try {
     $old = Get-Process -Id ([int]$env:CF_UPDATE_PID) -ErrorAction SilentlyContinue
     if ($null -ne $old) { if (-not $old.WaitForExit(120000)) { exit 1 } }
+    if ($env:CF_UPDATE_INSTALLED -eq '1') {
+        $directory = Split-Path -LiteralPath $target
+        $arguments = @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="' + $directory + '"'), ('/LOG="' + $target + '.update.log"'))
+        $setup = Start-Process -FilePath $env:CF_UPDATE_FILE -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw 'Installer failed.' }
+    } else {
     Copy-Item -LiteralPath $env:CF_UPDATE_FILE -Destination $staged
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         try { [IO.File]::Replace($staged, $target, $backup); break }
         catch { if ($attempt -eq 19) { throw }; Start-Sleep -Milliseconds 200 }
     }
     $replaced = $true
+    }
     if ($env:CF_UPDATE_PORTABLE -eq '1') { Start-Process -FilePath $target -ArgumentList '--portable' -WorkingDirectory (Split-Path -LiteralPath $target) -WindowStyle Hidden }
     else { Start-Process -FilePath $target -WorkingDirectory (Split-Path -LiteralPath $target) -WindowStyle Hidden }
     Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
@@ -353,6 +425,7 @@ try {
 }
 "#).env("CF_UPDATE_TARGET", target).env("CF_UPDATE_FILE", path)
         .env("CF_UPDATE_PID", std::process::id().to_string())
+        .env("CF_UPDATE_INSTALLED", if installation_dir().is_some() { "1" } else { "0" })
         .env("CF_UPDATE_PORTABLE", if std::env::args_os().any(|arg| arg == "--portable") { "1" } else { "0" })
         .stdout(Stdio::null()).stderr(Stdio::null()).spawn()
         .map_err(|_| "Could not start the update installer.")?;
@@ -373,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn source_and_installer_assets_are_never_selected() {
+    fn matching_edition_is_selected_without_selecting_source_assets() {
         let release: Release = serde_json::from_value(serde_json::json!({
             "tag_name": "v9.0.0", "assets": [
                 {"name":"CursorFinder-source.zip","browser_download_url":"","size":1},
@@ -383,7 +456,11 @@ mod tests {
         }))
         .unwrap();
         if std::env::consts::ARCH == "x86_64" {
-            assert_eq!(release.asset().unwrap().name, "CursorFinder.exe");
+            assert_eq!(release.asset_for(false).unwrap().name, "CursorFinder.exe");
+            assert_eq!(
+                release.asset_for(true).unwrap().name,
+                "CursorFinder-setup.exe"
+            );
         }
     }
 }

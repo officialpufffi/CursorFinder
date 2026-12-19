@@ -269,5 +269,10 @@
   "locate_app_folder_error": "Could not locate the application folder.",
   "update_folder_writable_error": "The application folder is not writable. Move CursorFinder to a writable folder first.",
   "installer_start_error": "Could not start the update installer.",
-  "update_install_failed": "The update could not be installed. The previous version was kept."
+  "update_install_failed": "The update could not be installed. Please try again.",
+  "restart": "Restart",
+  "restart_failed": "Could not restart CursorFinder.",
+  "update_installer_prepare_failed": "Could not prepare the update installer.",
+  "portable_edition": "Portable",
+  "installed_edition": "Installed"
 }

@@ -20,6 +20,9 @@ pub struct CursorFinder {
     error: Option<String>,
     exiting: Arc<AtomicBool>,
     window: isize,
+    settings_window: crate::instance::SettingsWindow,
+    installed: bool,
+    program_directory: String,
     _tray: TrayIcon,
     settings_item: IconMenuItem,
     exit_item: IconMenuItem,
@@ -76,6 +79,7 @@ impl CursorFinder {
             RawWindowHandle::Win32(handle) => handle.hwnd.get(),
             _ => return Err("A Windows settings window is required.".into()),
         };
+        let settings_window = crate::instance::SettingsWindow::register(window)?;
         MenuEvent::set_event_handler(Some(Arc::new(move |event| {
             if event.id == settings_id {
                 context.send_viewport_cmd(ViewportCommand::Visible(true));
@@ -111,6 +115,18 @@ impl CursorFinder {
         apply_appearance(&cc.egui_ctx, settings.appearance);
 
         crate::design::configure(&cc.egui_ctx);
+        let installed = crate::updater::installation_dir().is_some();
+        let executable = std::env::current_exe()?;
+        let program_directory = executable
+            .parent()
+            .ok_or("Could not locate the application folder.")?
+            .display()
+            .to_string();
+        if std::env::args_os().any(|arg| arg == "--show-settings") {
+            cc.egui_ctx
+                .send_viewport_cmd(ViewportCommand::Visible(true));
+            cc.egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
 
         Ok(Self {
             settings,
@@ -118,6 +134,9 @@ impl CursorFinder {
             exiting,
             window,
             _tray: tray,
+            settings_window,
+            installed,
+            program_directory,
             settings_item,
             exit_item,
             version_item,
@@ -136,6 +155,12 @@ impl eframe::App for CursorFinder {
             return;
         }
         self.update_panel.tick(ctx, self.settings.automatic_updates);
+        if self.settings_window.take_open_request() {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+            ctx.request_repaint();
+        }
         if self.update_panel.quit_for_update {
             request_quit(ctx, &self.exiting, self.window);
             return;
@@ -261,7 +286,17 @@ impl eframe::App for CursorFinder {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let version = version_label();
                     crate::design::github_link(ui);
-                    ui.label(RichText::new(version).size(12.0).weak());
+                    let edition = crate::i18n::t(if self.installed {
+                        "Installed"
+                    } else {
+                        "Portable"
+                    });
+                    ui.label(
+                        RichText::new(format!("{version} · {edition}"))
+                            .size(12.0)
+                            .weak(),
+                    )
+                    .on_hover_text(&self.program_directory);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         match crate::design::split_close_button(ui) {
                             crate::design::CloseAction::Hide => {
@@ -269,6 +304,16 @@ impl eframe::App for CursorFinder {
                             }
                             crate::design::CloseAction::Quit => {
                                 request_quit(ctx, &self.exiting, self.window)
+                            }
+                            crate::design::CloseAction::Restart => {
+                                match self
+                                    .settings
+                                    .save()
+                                    .and_then(|_| crate::lifecycle::restart())
+                                {
+                                    Ok(()) => request_quit(ctx, &self.exiting, self.window),
+                                    Err(error) => self.error = Some(error),
+                                }
                             }
                             crate::design::CloseAction::None => {}
                         }

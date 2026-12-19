@@ -269,5 +269,10 @@
   "locate_app_folder_error": "Der Programmordner konnte nicht gefunden werden.",
   "update_folder_writable_error": "Der Programmordner ist schreibgeschützt. Verschiebe CursorFinder zuerst in einen beschreibbaren Ordner.",
   "installer_start_error": "Die Update-Installation konnte nicht gestartet werden.",
-  "update_install_failed": "Das Update konnte nicht installiert werden. Die bisherige Version wurde beibehalten."
+  "update_install_failed": "Das Update konnte nicht installiert werden. Bitte versuche es erneut.",
+  "restart": "Neu starten",
+  "restart_failed": "CursorFinder konnte nicht neu gestartet werden.",
+  "update_installer_prepare_failed": "Der Update-Installer konnte nicht vorbereitet werden.",
+  "portable_edition": "Portable",
+  "installed_edition": "Installiert"
 }

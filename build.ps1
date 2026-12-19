@@ -1,13 +1,36 @@
 [CmdletBinding()]
 param(
     [switch]$Release,
-    [switch]$IncludeSource
+    [switch]$IncludeSource,
+    [switch]$Installer,
+    [string]$IsccPath
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'CursorFinder builds require Windows.' }
 Get-Command cargo, rustc, git -ErrorAction Stop | Out-Null
+$packageInstaller = $Release -or $Installer
+$installerCompiler = $null
+if ($packageInstaller) {
+    if ($IsccPath) {
+        $installerCompiler = (Resolve-Path -LiteralPath $IsccPath -ErrorAction Stop).Path
+    } else {
+        $compilerCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+        if ($compilerCommand) { $installerCompiler = $compilerCommand.Source }
+        if (-not $installerCompiler) {
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+                if (-not $root) { continue }
+                foreach ($edition in @('Inno Setup 7', 'Inno Setup 6')) {
+                    $candidate = Join-Path $root "$edition\ISCC.exe"
+                    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $installerCompiler = $candidate; break }
+                }
+                if ($installerCompiler) { break }
+            }
+        }
+    }
+    if (-not $installerCompiler) { throw 'Installer packaging requires Inno Setup 6.3 or newer. Install it or pass -IsccPath. No build was started.' }
+}
 
 Push-Location -LiteralPath $PSScriptRoot
 $previousBuildNumber = $env:CURSORFINDER_DEV_BUILD
@@ -65,6 +88,7 @@ try {
     if (-not $hostLine) { throw 'The Rust host target could not be found.' }
     $target = $hostLine.Substring(6).Trim()
     if ($target -notmatch '-pc-windows-msvc$') { throw 'Use a Windows MSVC Rust toolchain.' }
+    if ($packageInstaller -and $target -ne 'x86_64-pc-windows-msvc') { throw 'Installer packaging currently requires the x86_64-pc-windows-msvc toolchain.' }
     $arguments += @('--target', $target)
 
     Write-Host "Building CursorFinder $($package.version) ($buildType, $target)..."
@@ -86,6 +110,20 @@ try {
     $builtAt = [DateTime]::UtcNow
     New-Item -ItemType Directory -Path $output | Out-Null
     Copy-Item -LiteralPath $executable -Destination (Join-Path $output 'CursorFinder.exe')
+    $installerFile = $null
+    if ($packageInstaller) {
+        $installerArguments = @(
+            "/DAppVersion=$($package.version)",
+            "/DAppExe=$(Join-Path $output 'CursorFinder.exe')",
+            "/DOutputPath=$output",
+            "/DPackageName=$buildName",
+            (Join-Path $PSScriptRoot 'installer\CursorFinder.iss')
+        )
+        & $installerCompiler @installerArguments
+        if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed.' }
+        $installerFile = Join-Path $output "$buildName-Setup.exe"
+        if (-not (Test-Path -LiteralPath $installerFile -PathType Leaf)) { throw 'The installer compiler did not produce the expected Setup executable.' }
+    }
     $symbols = [IO.Path]::ChangeExtension($executable, '.pdb')
     if (-not $Release -and (Test-Path -LiteralPath $symbols)) {
         Copy-Item -LiteralPath $symbols -Destination (Join-Path $output 'CursorFinder.pdb')
@@ -93,6 +131,8 @@ try {
 
     if ($IncludeSource) {
         $sourceFiles = @('Cargo.toml', 'Cargo.lock', 'README.md', '.gitignore', 'build.ps1', 'build.rs')
+        $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'installer') -File -Recurse |
+            ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -File -Recurse |
             Where-Object { $_.Extension -in @('.png', '.ico', '.md') } |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
@@ -130,6 +170,8 @@ try {
         uncommittedChanges = -not [string]::IsNullOrWhiteSpace(($gitStatus -join "`n"))
         includesSource = [bool]$IncludeSource
         executableSha256 = (Get-FileHash -LiteralPath (Join-Path $output 'CursorFinder.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+        includesInstaller = [bool]$installerFile
+        installerSha256 = if ($installerFile) { (Get-FileHash -LiteralPath $installerFile -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'build-info.json') -Encoding UTF8
     Write-Host "Build saved to: $output"
 } finally {

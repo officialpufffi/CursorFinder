@@ -581,6 +581,7 @@ fn draw_button(
 pub enum CloseAction {
     None,
     Hide,
+    Restart,
     Quit,
 }
 
@@ -712,6 +713,50 @@ pub fn split_close_button(ui: &mut egui::Ui) -> CloseAction {
         egui::AboveOrBelow::Above,
         egui::popup::PopupCloseBehavior::CloseOnClickOutside,
         |ui| {
+            let (row, allocation) =
+                ui.allocate_exact_size(egui::vec2(184.0, 32.0), egui::Sense::hover());
+            let response = ui.interact(row, allocation.id.with("restart"), egui::Sense::click());
+            if response.hovered() || response.has_focus() {
+                ui.painter()
+                    .rect_filled(row, 6.0, ui.visuals().widgets.hovered.bg_fill);
+            }
+            let center = row.left_center() + egui::vec2(14.0, 0.0);
+            let stroke = Stroke::new(1.6_f32, ui.visuals().hyperlink_color);
+            let points: Vec<_> = (0..=28)
+                .map(|step| {
+                    let angle = (35.0 + step as f32 * 290.0 / 28.0).to_radians();
+                    center + egui::vec2(angle.sin(), -angle.cos()) * 6.0
+                })
+                .collect();
+            let tip = points[points.len() - 1];
+            ui.painter().add(egui::Shape::line(points, stroke));
+            ui.painter().add(egui::Shape::line(
+                vec![
+                    tip + egui::vec2(-4.0, -0.5),
+                    tip,
+                    tip + egui::vec2(-0.5, 4.0),
+                ],
+                stroke,
+            ));
+            ui.painter().text(
+                row.left_center() + egui::vec2(30.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                crate::i18n::t("Restart"),
+                egui::FontId::proportional(13.0),
+                ui.visuals().text_color(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::i18n::t("Restart"))
+            });
+            if response.clicked()
+                || (response.has_focus()
+                    && ui.input(|input| {
+                        input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
+                    }))
+            {
+                action = CloseAction::Restart;
+                ui.memory_mut(|memory| memory.close_popup());
+            }
             let (row, allocation) =
                 ui.allocate_exact_size(egui::vec2(184.0, 32.0), egui::Sense::hover());
             let response = ui.interact(row, allocation.id.with("quit"), egui::Sense::click());
