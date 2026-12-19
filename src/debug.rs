@@ -100,13 +100,19 @@ pub fn apply_colors(ctx: &egui::Context) {
 
 pub fn menu(ui: &mut egui::Ui) {
     let mut state = options(ui.ctx());
-    ui.menu_button("Debug", |ui| {
+    ui.menu_button(crate::i18n::t("Debug"), |ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
         ui.spacing_mut().button_padding = egui::vec2(8.0, 3.0);
         ui.spacing_mut().interact_size.y = 22.0;
         ui.set_min_width(180.0);
-        ui.checkbox(&mut state.layout_bounds, "Show layout bounds");
-        ui.checkbox(&mut state.show_window_size, "Show window size");
+        ui.checkbox(
+            &mut state.layout_bounds,
+            crate::i18n::t("Show layout bounds"),
+        );
+        ui.checkbox(
+            &mut state.show_window_size,
+            crate::i18n::t("Show window size"),
+        );
         ui.separator();
         let update_id = egui::Id::new("debug-update-available");
         let mut available = ui
@@ -114,7 +120,7 @@ pub fn menu(ui: &mut egui::Ui) {
             .data(|data| data.get_temp::<bool>(update_id))
             .unwrap_or(false);
         if ui
-            .checkbox(&mut available, "Simulate available update")
+            .checkbox(&mut available, crate::i18n::t("Simulate available update"))
             .changed()
         {
             ui.ctx()
@@ -122,12 +128,12 @@ pub fn menu(ui: &mut egui::Ui) {
             ui.ctx().request_repaint();
         }
         ui.separator();
-        if ui.button("Window size...").clicked() {
+        if ui.button(crate::i18n::t("Window size...")).clicked() {
             state.size_window = true;
             state.focus_size = true;
             ui.close_menu();
         }
-        if ui.button("Colors...").clicked() {
+        if ui.button(crate::i18n::t("Colors...")).clicked() {
             state.colors_window = true;
             state.focus_colors = true;
             ui.close_menu();
@@ -156,7 +162,10 @@ pub fn panels(ctx: &egui::Context) {
     let fullscreen = ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
     let mut size_open = state.size_window;
     debug_window(ctx, "Window size", &mut size_open, [320.0, 250.0], |ui| {
-        ui.checkbox(&mut state.show_window_size, "Show window size");
+        ui.checkbox(
+            &mut state.show_window_size,
+            crate::i18n::t("Show window size"),
+        );
         ui.separator();
         let update_id = egui::Id::new("debug-update-available");
         let mut available = ui
@@ -164,7 +173,7 @@ pub fn panels(ctx: &egui::Context) {
             .data(|data| data.get_temp::<bool>(update_id))
             .unwrap_or(false);
         if ui
-            .checkbox(&mut available, "Simulate available update")
+            .checkbox(&mut available, crate::i18n::t("Simulate available update"))
             .changed()
         {
             ui.ctx()
@@ -173,24 +182,24 @@ pub fn panels(ctx: &egui::Context) {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("W");
+            ui.label(crate::i18n::t("W"));
             ui.add(
                 egui::DragValue::new(&mut state.size[0])
                     .range(620.0..=3840.0)
                     .speed(1.0),
             );
-            ui.label("H");
+            ui.label(crate::i18n::t("H"));
             ui.add(
                 egui::DragValue::new(&mut state.size[1])
                     .range(500.0..=2160.0)
                     .speed(1.0),
             );
         });
-        if ui.button("Apply size").clicked() {
+        if ui.button(crate::i18n::t("Apply size")).clicked() {
             resize(ctx, state.size);
         }
         ui.separator();
-        if ui.button("Default size").clicked() {
+        if ui.button(crate::i18n::t("Default size")).clicked() {
             state.size = crate::DEFAULT_WINDOW_SIZE;
             resize(ctx, state.size);
         }
@@ -225,7 +234,7 @@ pub fn panels(ctx: &egui::Context) {
                     egui::ViewportCommand::Fullscreen(!fullscreen),
                 );
             }
-            if ui.button("Maximize").clicked() {
+            if ui.button(crate::i18n::t("Maximize")).clicked() {
                 ctx.send_viewport_cmd_to(
                     egui::ViewportId::ROOT,
                     egui::ViewportCommand::Fullscreen(false),
@@ -236,7 +245,7 @@ pub fn panels(ctx: &egui::Context) {
                 );
             }
         });
-        ui.weak("Press Esc in Settings to exit fullscreen.");
+        ui.weak(crate::i18n::t("Press Esc in Settings to exit fullscreen."));
     });
     state.size_window = size_open;
     if state.focus_size && size_open {
@@ -246,7 +255,10 @@ pub fn panels(ctx: &egui::Context) {
 
     let mut colors_open = state.colors_window;
     debug_window(ctx, "Colors", &mut colors_open, [380.0, 650.0], |ui| {
-        ui.checkbox(&mut state.custom_colors, "Enable color overrides");
+        ui.checkbox(
+            &mut state.custom_colors,
+            crate::i18n::t("Enable color overrides"),
+        );
         ui.add_enabled_ui(state.custom_colors, |ui| {
             ui.vertical(|ui| {
                 if color_editor(ui, "Style color", &mut state.style_color) {
@@ -275,17 +287,17 @@ pub fn panels(ctx: &egui::Context) {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Copy values").clicked() {
+            if ui.button(crate::i18n::t("Copy values")).clicked() {
                 state.clipboard_error = copy_values(&state).err();
             }
-            if ui.button("Paste values").clicked() {
+            if ui.button(crate::i18n::t("Paste values")).clicked() {
                 state.clipboard_error = paste_values(&mut state).err();
             }
         });
         if let Some(error) = &state.clipboard_error {
-            ui.colored_label(ui.visuals().error_fg_color, error);
+            ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error)));
         }
-        if ui.button("Reset colors").clicked() {
+        if ui.button(crate::i18n::t("Reset colors")).clicked() {
             let [background, surface, text, accent] = crate::design::default_debug_colors(ctx);
             state.background = background;
             state.surface = surface;
@@ -306,7 +318,7 @@ pub fn panels(ctx: &egui::Context) {
             ctx.debug_painter().text(
                 screen.center_bottom() - egui::vec2(0.0, 32.0),
                 egui::Align2::CENTER_CENTER,
-                format!("W {:.0}  H {:.0}", rect.width(), rect.height()),
+                crate::i18n::t(&(format!("W {:.0}  H {:.0}", rect.width(), rect.height()))),
                 egui::FontId::monospace(11.0),
                 ctx.style().visuals.weak_text_color(),
             );
@@ -337,9 +349,9 @@ fn color_editor(ui: &mut egui::Ui, name: &str, color: &mut Color32) -> bool {
                 let (rect, _) =
                     ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
                 ui.painter().rect_filled(rect, 4.0, *color);
-                ui.label(name);
+                ui.label(crate::i18n::t(&(name)));
             });
-            ui.collapsing("Color picker", |ui| {
+            ui.collapsing(crate::i18n::t("Color picker"), |ui| {
                 changed |= graphical_picker(ui, color);
             });
             let id = ui.id().with("fields");
@@ -360,7 +372,7 @@ fn color_editor(ui: &mut egui::Ui, name: &str, color: &mut Color32) -> bool {
                     )
                 });
             ui.horizontal(|ui| {
-                ui.label("HEX");
+                ui.label(crate::i18n::t("HEX"));
                 if ui
                     .add(
                         egui::TextEdit::singleline(&mut fields.1)
@@ -390,12 +402,12 @@ fn color_editor(ui: &mut egui::Ui, name: &str, color: &mut Color32) -> bool {
                         }
                     }
                 }
-                if ui.button("Copy HEX").clicked() {
+                if ui.button(crate::i18n::t("Copy HEX")).clicked() {
                     ui.ctx().copy_text(fields.1.clone());
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("RGBA");
+                ui.label(crate::i18n::t("RGBA"));
                 if ui
                     .add(
                         egui::TextEdit::singleline(&mut fields.2)
@@ -561,14 +573,14 @@ fn debug_window(
     ctx.show_viewport_immediate(
         egui::ViewportId::from_hash_of(("debug-window", title)),
         egui::ViewportBuilder::default()
-            .with_title(format!("CursorFinder Debug · {title}"))
+            .with_title(format!("CursorFinder Debug · {}", crate::i18n::t(title)))
             .with_inner_size(size)
             .with_min_inner_size([280.0, 180.0])
             .with_resizable(true)
             .with_taskbar(true),
         |child, class| {
             if class == egui::ViewportClass::Embedded {
-                egui::Window::new(title)
+                egui::Window::new(crate::i18n::t(&(title)))
                     .open(open)
                     .resizable(true)
                     .vscroll(true)

@@ -135,7 +135,9 @@ fn open_apps() -> Result<Vec<OpenApp>, String> {
 }
 
 fn select_app() -> Result<Option<String>, String> {
-    let filter: Vec<u16> = "Programs (*.exe)\0*.exe\0\0".encode_utf16().collect();
+    let filter: Vec<u16> = format!("{}\0*.exe\0\0", crate::i18n::t("Programs (*.exe)"))
+        .encode_utf16()
+        .collect();
     let mut buffer = vec![0_u16; 32768];
     let mut dialog: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     dialog.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
@@ -187,13 +189,13 @@ impl Editor {
         ui.add_space(8.0);
         egui::Frame::new().fill(ui.visuals().window_fill).corner_radius(14).inner_margin(14).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Excluded apps").size(16.0).strong());
-            ui.label(RichText::new("Pause effects only while an excluded app is in the foreground.").small().weak());
+            ui.label(RichText::new(crate::i18n::t("Excluded apps")).size(16.0).strong());
+            ui.label(RichText::new(crate::i18n::t("Pause effects only while an excluded app is in the foreground.")).small().weak());
             ui.horizontal_wrapped(|ui| {
                 if crate::design::button(ui, "Add app...").clicked() { self.refresh(); self.search.clear(); self.picker_open = true; }
-                ui.checkbox(&mut settings.track_apps, "Track apps");
+                ui.checkbox(&mut settings.track_apps, crate::i18n::t("Track apps"));
             });
-            if settings.track_apps { ui.label(RichText::new("Remembers opened apps locally. Drag between lists, or select an app and use the arrows.").small().weak()); }
+            if settings.track_apps { ui.label(RichText::new(crate::i18n::t("Remembers opened apps locally. Drag between lists, or select an app and use the arrows.")).small().weak()); }
             for path in settings.excluded_apps.iter().chain(settings.tracked_apps.iter()) { self.load_icon(ui.ctx(), path); }
             let mut tracked: Vec<_> = settings.tracked_apps.iter().filter(|path| !matches(path, &settings.excluded_apps)).cloned().collect();
             tracked.sort_by(|a, b| app_order(a, b));
@@ -207,16 +209,16 @@ impl Editor {
                     ui.allocate_ui_with_layout(egui::vec2(48.0, 300.0), egui::Layout::top_down(egui::Align::Center), |ui| {
                         ui.add_space(112.0);
                         let from_tracked = self.selected.as_ref().is_some_and(|app| !app.excluded);
-                        if ui.add_enabled(from_tracked, egui::Button::new("\u{2190}").min_size(egui::vec2(36.0, 32.0))).on_hover_text("Exclude selected app").clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), true)); }
+                        if ui.add_enabled(from_tracked, egui::Button::new(crate::i18n::t("\u{2190}")).min_size(egui::vec2(36.0, 32.0))).on_hover_text(crate::i18n::t("Exclude selected app")).clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), true)); }
                         let from_excluded = self.selected.as_ref().is_some_and(|app| app.excluded);
-                        if ui.add_enabled(from_excluded, egui::Button::new("\u{2192}").min_size(egui::vec2(36.0, 32.0))).on_hover_text("Stop excluding selected app").clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), false)); }
+                        if ui.add_enabled(from_excluded, egui::Button::new(crate::i18n::t("\u{2192}")).min_size(egui::vec2(36.0, 32.0))).on_hover_text(crate::i18n::t("Stop excluding selected app")).clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), false)); }
                     });
                     if let Some(path) = app_list(ui, width, "Tracked", &mut self.tracked_search, &tracked, &self.icons, &mut self.selected, &mut remove, &mut refresh_tracked, false) { action = Some((path, false)); }
                 });
             } else {
                 let width = ui.available_width();
                 let _ = app_list(ui, width, "Excluded", &mut self.excluded_search, &settings.excluded_apps, &self.icons, &mut self.selected, &mut remove, &mut refresh_tracked, true);
-                if ui.add_enabled(self.selected.as_ref().is_some_and(|app| app.excluded), crate::design::ThemedButton::new("Remove")).clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), false)); }
+                if ui.add_enabled(self.selected.as_ref().is_some_and(|app| app.excluded), crate::design::ThemedButton::new(crate::i18n::t("Remove"))).clicked() { action = self.selected.as_ref().map(|app| (app.path.clone(), false)); }
             }
             if let Some((path, exclude)) = action { transfer(settings, &path, exclude); self.selected = None; }
             if refresh_tracked {
@@ -230,7 +232,7 @@ impl Editor {
                 }
             }
             if let Some(path) = remove { forget(settings, &path); self.selected = None; }
-            if let Some(error) = &self.error { ui.colored_label(ui.visuals().error_fg_color, error); }
+            if let Some(error) = &self.error { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error))); }
         });
         self.picker(ui.ctx(), &mut settings.excluded_apps);
         self.drag_preview(ui.ctx());
@@ -333,7 +335,7 @@ impl Editor {
         use eframe::egui::{self, RichText};
         let mut open = self.picker_open;
         let mut added = false;
-        egui::Window::new("Add excluded app")
+        egui::Window::new(crate::i18n::t("Add excluded app"))
             .id(egui::Id::new("excluded-app-picker-compact"))
             .open(&mut open)
             .default_width(580.0)
@@ -342,16 +344,22 @@ impl Editor {
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.label(RichText::new("Open apps").size(17.0).strong());
                 ui.label(
-                    RichText::new("Choose an open app, or browse for an executable below.")
-                        .small()
-                        .weak(),
+                    RichText::new(crate::i18n::t("Open apps"))
+                        .size(17.0)
+                        .strong(),
+                );
+                ui.label(
+                    RichText::new(crate::i18n::t(
+                        "Choose an open app, or browse for an executable below.",
+                    ))
+                    .small()
+                    .weak(),
                 );
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.search)
-                            .hint_text("Search open apps...")
+                            .hint_text(crate::i18n::t("Search open apps..."))
                             .desired_width(240.0),
                     );
                     if crate::design::button(ui, "Refresh").clicked() {
@@ -405,13 +413,13 @@ impl Editor {
                                 }
                             });
                         if visible == 0 {
-                            ui.weak(
+                            ui.weak(crate::i18n::t(
                                 "No matching open apps. Try Refresh or browse for an .exe file.",
-                            );
+                            ));
                         }
                     });
                 if let Some(error) = &self.error {
-                    ui.colored_label(ui.visuals().error_fg_color, error);
+                    ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error)));
                 }
                 ui.add_space(8.0);
                 if crate::design::button(ui, "Browse .exe...").clicked() {
@@ -601,8 +609,11 @@ fn app_tile(
             ))
             .layout(egui::Layout::top_down(egui::Align::Min)),
         |ui| {
-            ui.add_enabled(enabled, crate::design::ThemedButton::new(action))
-                .clicked()
+            ui.add_enabled(
+                enabled,
+                crate::design::ThemedButton::new(crate::i18n::t(&(action))),
+            )
+            .clicked()
         },
     )
     .inner
@@ -651,6 +662,7 @@ fn app_list(
     excluded: bool,
 ) -> Option<String> {
     use eframe::egui::{self, RichText};
+    let title = crate::i18n::t(title);
     let panel = ui.allocate_ui_with_layout(
         egui::vec2(width, 300.0),
         egui::Layout::top_down(egui::Align::Min),
@@ -658,11 +670,15 @@ fn app_list(
             ui.set_width(width);
             ui.horizontal(|ui| {
                 ui.set_min_height(28.0);
-                ui.label(RichText::new(format!("{title} ({})", paths.len())).strong());
+                ui.label(
+                    RichText::new(crate::i18n::t(&(format!("{title} ({})", paths.len())))).strong(),
+                );
                 if !excluded
                     && ui
-                        .small_button("Refresh")
-                        .on_hover_text("Add currently open apps missing from this list")
+                        .small_button(crate::i18n::t("Refresh"))
+                        .on_hover_text(crate::i18n::t(
+                            "Add currently open apps missing from this list",
+                        ))
                         .clicked()
                 {
                     *refresh = true;
@@ -670,7 +686,7 @@ fn app_list(
             });
             ui.add(
                 egui::TextEdit::singleline(search)
-                    .hint_text("Search apps...")
+                    .hint_text(crate::i18n::t("Search apps..."))
                     .desired_width((width - 8.0).max(80.0)),
             );
             egui::Frame::new()
@@ -753,9 +769,9 @@ fn app_list(
                                         ui.make_persistent_id(("forget-app", excluded, path)),
                                         egui::Sense::click(),
                                     )
-                                    .on_hover_text(
+                                    .on_hover_text(crate::i18n::t(
                                         "Remove app from both lists until it is opened again",
-                                    );
+                                    ));
                                 let color = if delete.hovered() {
                                     ui.visuals().error_fg_color
                                 } else {
@@ -809,7 +825,7 @@ fn app_list(
                                 response.dnd_set_drag_payload(app);
                             }
                             if count == 0 {
-                                ui.weak("No apps to show.");
+                                ui.weak(crate::i18n::t("No apps to show."));
                             }
                         });
                 });
@@ -875,7 +891,7 @@ fn forget(settings: &mut crate::settings::Settings, path: &str) {
 
 fn copy_menu(response: &eframe::egui::Response, path: &str) {
     response.context_menu(|ui| {
-        if ui.button("Copy name").clicked() {
+        if ui.button(crate::i18n::t("Copy name")).clicked() {
             ui.ctx().copy_text(
                 Path::new(path)
                     .file_name()
@@ -885,7 +901,7 @@ fn copy_menu(response: &eframe::egui::Response, path: &str) {
             );
             ui.close_menu();
         }
-        if ui.button("Copy path").clicked() {
+        if ui.button(crate::i18n::t("Copy path")).clicked() {
             ui.ctx().copy_text(path.to_owned());
             ui.close_menu();
         }

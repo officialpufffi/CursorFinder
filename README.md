@@ -21,6 +21,10 @@ Enable **Start with Windows** under **General** to launch quietly in the tray wh
 
 Under **General → Excluded apps**, choose an open app or browse for an executable. Effects pause only while that app is in the foreground. **Track apps**, enabled by default, remembers opened apps locally so you can add them later. Search either list, then drag an app across or select it and use the arrows. Turning tracking off stops collection and keeps the existing history.
 
+Choose **System language**, **English**, or **Deutsch** from the language picker beside the appearance switch. The selection is saved and takes effect immediately.
+
+CursorFinder can check GitHub for new releases automatically or on demand. Read the release notes, download the update, then choose **Install and restart**. Your settings are kept. Updates require a writable application folder.
+
 ## Settings
 
 Settings are saved in `%LOCALAPPDATA%\CursorFinder\settings.json`. Launch with `--portable` to keep them next to the executable instead.
@@ -35,4 +39,8 @@ Requires Windows, PowerShell, Git, Rust with the MSVC toolchain, and the Visual 
 .\build.ps1 -Release -IncludeSource # Include a source archive
 ```
 
+To add a translation, copy a language JSON file in `locales/`, translate it, and rebuild. See [the translation guide](locales/README.md). Languages and flags are embedded automatically.
+
 Builds are organized under `builds/development/<version>/` and `builds/release/<version>/`.
+
+For in-app updates, publish a GitHub Release with a tag such as `v0.5.1` and attach `CursorFinder.exe` or a Windows portable ZIP containing it. Drafts and prereleases are skipped. The download is checked against GitHub's SHA-256 digest before installation.

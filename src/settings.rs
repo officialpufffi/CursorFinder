@@ -13,6 +13,8 @@ pub enum Appearance {
 #[derive(Serialize)]
 pub struct Settings {
     pub appearance: Appearance,
+    pub language: String,
+    pub automatic_updates: bool,
     pub ctrl_highlight: bool,
     pub highlight: Highlight,
     pub shake: Shake,
@@ -27,6 +29,8 @@ impl<'de> Deserialize<'de> for Settings {
         #[serde(default)]
         struct Saved {
             appearance: Appearance,
+            language: String,
+            automatic_updates: bool,
             ctrl_highlight: bool,
             highlight: Highlight,
             shake: Shake,
@@ -39,6 +43,8 @@ impl<'de> Deserialize<'de> for Settings {
                 let settings = Settings::default();
                 Self {
                     appearance: settings.appearance,
+                    language: settings.language,
+                    automatic_updates: settings.automatic_updates,
                     ctrl_highlight: settings.ctrl_highlight,
                     highlight: settings.highlight,
                     shake: settings.shake,
@@ -65,6 +71,8 @@ impl<'de> Deserialize<'de> for Settings {
         let saved: Saved = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
         Ok(Self {
             appearance: saved.appearance,
+            language: saved.language,
+            automatic_updates: saved.automatic_updates,
             ctrl_highlight: saved.ctrl_highlight,
             highlight: saved.highlight,
             shake: saved.shake,
@@ -125,6 +133,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             appearance: Appearance::System,
+            language: "system".into(),
+            automatic_updates: !cfg!(debug_assertions),
             ctrl_highlight: true,
             highlight: Highlight::default(),
             shake: Shake::default(),
@@ -737,8 +747,8 @@ impl Effect {
         Self::Halo,
         Self::Trail,
     ];
-    pub fn label(self) -> &'static str {
-        match self {
+    pub fn label(self) -> String {
+        crate::i18n::t(match self {
             Self::Pulse => "Pulse / Ripple",
             Self::Spotlight => "Spotlight",
             Self::Crosshair => "Crosshair",
@@ -747,7 +757,7 @@ impl Effect {
             Self::Magnify => "Magnify",
             Self::Halo => "Halo",
             Self::Trail => "Trail",
-        }
+        })
     }
     pub fn motion(self) -> bool {
         matches!(self, Self::Magnify | Self::Halo | Self::Trail)

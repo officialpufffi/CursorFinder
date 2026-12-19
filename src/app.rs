@@ -21,6 +21,10 @@ pub struct CursorFinder {
     exiting: Arc<AtomicBool>,
     window: isize,
     _tray: TrayIcon,
+    settings_item: IconMenuItem,
+    exit_item: IconMenuItem,
+    version_item: MenuItem,
+    language_picker: crate::i18n::Picker,
     locator: Option<crate::locator::Locator>,
     highlight_editor: crate::highlight_ui::Editor,
     update_panel: crate::update_ui::UpdatePanel,
@@ -30,9 +34,24 @@ impl CursorFinder {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let (settings, mut error) = match Settings::load() {
+            Ok(settings) => (settings, None),
+            Err(error) => (Settings::default(), Some(error)),
+        };
+        crate::i18n::set_language(&settings.language);
+        cc.egui_ctx
+            .send_viewport_cmd(ViewportCommand::Title(crate::i18n::t(
+                "CursorFinder Settings",
+            )));
         let menu = Menu::new();
-        let settings_item = IconMenuItem::new("Settings", true, Some(menu_icon(false)?), None);
-        let exit_item = IconMenuItem::new("Quit", true, Some(menu_icon(true)?), None);
+        let settings_item = IconMenuItem::new(
+            crate::i18n::t("Settings"),
+            true,
+            Some(menu_icon(false)?),
+            None,
+        );
+        let exit_item =
+            IconMenuItem::new(crate::i18n::t("Quit"), true, Some(menu_icon(true)?), None);
         let version_item = MenuItem::new(version_label(), false, None);
         menu.append_items(&[
             &version_item,
@@ -71,10 +90,6 @@ impl CursorFinder {
             }
         })));
 
-        let (settings, mut error) = match Settings::load() {
-            Ok(settings) => (settings, None),
-            Err(error) => (Settings::default(), Some(error)),
-        };
         let locator = match crate::locator::Locator::start(
             settings.ctrl_highlight,
             settings.highlight.clone(),
@@ -103,6 +118,10 @@ impl CursorFinder {
             exiting,
             window,
             _tray: tray,
+            settings_item,
+            exit_item,
+            version_item,
+            language_picker: crate::i18n::Picker::default(),
             locator,
             highlight_editor: crate::highlight_ui::Editor::default(),
             update_panel: crate::update_ui::UpdatePanel::default(),
@@ -114,6 +133,11 @@ impl eframe::App for CursorFinder {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.exiting.load(Ordering::Acquire) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        self.update_panel.tick(ctx, self.settings.automatic_updates);
+        if self.update_panel.quit_for_update {
+            request_quit(ctx, &self.exiting, self.window);
             return;
         }
         if ctx.input(|input| input.viewport().close_requested()) {
@@ -172,14 +196,14 @@ impl eframe::App for CursorFinder {
                 ui.painter().text(
                     header.left_center(),
                     egui::Align2::LEFT_CENTER,
-                    "Settings",
+                    crate::i18n::t("Settings"),
                     egui::FontId::proportional(24.0),
                     ui.visuals().text_color(),
                 );
                 #[cfg(debug_assertions)]
                 {
                     let menu_rect = egui::Rect::from_min_size(
-                        egui::pos2(header.right() - 166.0, header.center().y - 15.0),
+                        egui::pos2(header.right() - 206.0, header.center().y - 15.0),
                         egui::vec2(76.0, 30.0),
                     );
                     ui.scope_builder(
@@ -187,6 +211,26 @@ impl eframe::App for CursorFinder {
                         crate::debug::menu,
                     );
                 }
+                let language_rect = egui::Rect::from_min_size(
+                    egui::pos2(header.right() - 122.0, header.center().y - 15.0),
+                    egui::vec2(38.0, 30.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(language_rect), |ui| {
+                    if self.language_picker.show(ui, &mut self.settings.language) {
+                        crate::i18n::set_language(&self.settings.language);
+                        self.settings_item.set_text(crate::i18n::t("Settings"));
+                        self.exit_item.set_text(crate::i18n::t("Quit"));
+                        self.version_item.set_text(version_label());
+                        self._tray
+                            .set_tooltip(Some(format!("CursorFinder {}", version_label())))
+                            .ok();
+                        ctx.send_viewport_cmd(ViewportCommand::Title(crate::i18n::t(
+                            "CursorFinder Settings",
+                        )));
+                        self.error = self.settings.save().err();
+                        ctx.request_repaint();
+                    }
+                });
                 let switch = egui::Rect::from_min_size(
                     egui::pos2(header.right() - 76.0, header.center().y - 15.0),
                     egui::vec2(76.0, 30.0),
@@ -248,8 +292,14 @@ impl eframe::App for CursorFinder {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.set_width(content_width);
-                        ui.label(RichText::new("Find your pointer").size(21.0).strong());
-                        ui.weak("Two ways to bring your cursor back into view.");
+                        ui.label(
+                            RichText::new(crate::i18n::t("Find your pointer"))
+                                .size(21.0)
+                                .strong(),
+                        );
+                        ui.weak(crate::i18n::t(
+                            "Two ways to bring your cursor back into view.",
+                        ));
                         ui.add_space(16.0);
                         self.highlight_editor
                             .show(ui, &mut self.settings, self.locator.as_ref());
@@ -257,15 +307,15 @@ impl eframe::App for CursorFinder {
                         self.update_panel.show(ui, &mut self.settings);
                         ui.add_space(12.0);
                         ui.label(
-                            RichText::new(
+                            RichText::new(crate::i18n::t(
                                 "Closing Settings keeps CursorFinder running in the tray.",
-                            )
+                            ))
                             .size(12.0)
                             .weak(),
                         );
                         if let Some(error) = &self.error {
                             ui.add_space(12.0);
-                            ui.colored_label(ui.visuals().error_fg_color, error);
+                            ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error)));
                         }
                     });
             });
@@ -361,11 +411,11 @@ fn menu_icon(
 fn version_label() -> String {
     #[cfg(debug_assertions)]
     {
-        format!(
+        crate::i18n::t(&format!(
             "v{} dev build #{}",
             env!("CARGO_PKG_VERSION"),
             env!("CURSORFINDER_DEV_BUILD")
-        )
+        ))
     }
     #[cfg(not(debug_assertions))]
     {

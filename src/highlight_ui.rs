@@ -20,7 +20,7 @@ pub struct Editor {
 }
 
 fn key_label(key: u32) -> String {
-    match key {
+    let label: String = match key {
         0x11 => "Ctrl".into(),
         0x12 => "Alt".into(),
         0x10 => "Shift".into(),
@@ -39,7 +39,8 @@ fn key_label(key: u32) -> String {
         0x30..=0x39 | 0x41..=0x5A => char::from_u32(key).unwrap().to_string(),
         0x70..=0x87 => format!("F{}", key - 0x6F),
         other => format!("Key 0x{other:02X}"),
-    }
+    };
+    crate::i18n::t(&label)
 }
 fn hotkey_label(keys: &[u32]) -> String {
     let mut keys = keys.to_vec();
@@ -62,12 +63,14 @@ fn slider(
     label: &str,
     default: u32,
 ) {
-    ui.label(label);
+    let label = crate::i18n::t(label);
+    ui.label(&label);
     ui.horizontal(|ui| {
-        ui.spacing_mut().slider_width = (ui.available_width() - 150.0).clamp(35.0, 200.0);
+        ui.spacing_mut().slider_width =
+            (ui.available_width() - crate::design::reset_width(ui) - 85.0).clamp(25.0, 200.0);
         ui.add(egui::Slider::new(value, range));
         if crate::design::compact_reset(ui)
-            .on_hover_text(format!("Reset {label}"))
+            .on_hover_text(crate::i18n::t(&(format!("Reset {label}"))))
             .clicked()
         {
             *value = default;
@@ -117,8 +120,16 @@ impl Editor {
         let before_shake = settings.shake.style.clone();
         let fill = ui.visuals().window_fill;
         let card_width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+        let frame = egui::Frame::new()
+            .fill(fill)
+            .corner_radius(14)
+            .inner_margin(14);
         ui.columns(2, |columns| {
-            egui::Frame::new().fill(fill).corner_radius(14).inner_margin(14).show(&mut columns[0], |ui| {
+            let keyboard_open_body;
+            let shake_open_body;
+            let mut keyboard_card = frame.begin(&mut columns[0]);
+            {
+                let ui = &mut keyboard_card.content_ui;
                 ui.set_width((card_width - 28.0).max(0.0));
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 let mut clip = ui.clip_rect();
@@ -129,89 +140,237 @@ impl Editor {
                 ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
                 ui.spacing_mut().interact_size.y = 26.0;
                 ui.horizontal(|ui| {
-                    let badge = if settings.highlight.trigger == Trigger::CtrlTaps { key_label(settings.highlight.repeat_key) } else { "Keys".to_owned() };
+                    let badge = if settings.highlight.trigger == Trigger::CtrlTaps {
+                        key_label(settings.highlight.repeat_key)
+                    } else {
+                        "Keys".to_owned()
+                    };
                     card_icon(ui, &badge);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let active = settings.ctrl_highlight;
-                        let color = if active { Color32::from_rgb(73, 195, 120) } else { ui.visuals().weak_text_color() };
+                        let color = if active {
+                            Color32::from_rgb(73, 195, 120)
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
                         ui.scope(|ui| {
                             ui.visuals_mut().selection.bg_fill = Color32::from_rgb(31, 110, 67);
-                            ui.add_enabled(locator.is_some(), egui::Checkbox::new(&mut settings.ctrl_highlight, RichText::new(if active { "Enabled" } else { "Disabled" }).color(color)));
+                            ui.add_enabled(
+                                locator.is_some(),
+                                egui::Checkbox::new(
+                                    &mut settings.ctrl_highlight,
+                                    RichText::new(crate::i18n::t(
+                                        &(if active { "Enabled" } else { "Disabled" }),
+                                    ))
+                                    .color(color),
+                                ),
+                            );
                         });
                     });
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("Keyboard activation").size(17.0).strong());
-                ui.label(RichText::new("Highlight your pointer with repeated key presses or a hotkey.").weak());
+                ui.label(
+                    RichText::new(crate::i18n::t("Keyboard activation"))
+                        .size(17.0)
+                        .strong(),
+                );
+                card_description(
+                    ui,
+                    "Highlight your pointer with repeated key presses or a hotkey.",
+                );
                 ui.add_space(6.0);
                 ui.label(RichText::new(settings.highlight.effect.label()).strong());
-            let mut close_keyboard = false;
-            let keyboard_open = if std::mem::take(&mut self.collapse_keyboard) { Some(false) } else { None };
-            let expanded = egui::CollapsingHeader::new("Configure activation and effect").id_salt("keyboard-configuration").open(keyboard_open).show(ui, |ui| {
-                ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 200.0);
-                ui.horizontal_wrapped(|ui| {
-                    if crate::design::mode_button(ui, "Repeated key", settings.highlight.trigger == Trigger::CtrlTaps).clicked() { settings.highlight.trigger = Trigger::CtrlTaps; }
-                    if crate::design::mode_button(ui, "Hotkey combination", settings.highlight.trigger == Trigger::Hotkey).clicked() { settings.highlight.trigger = Trigger::Hotkey; }
-                });
-                if settings.highlight.trigger == Trigger::CtrlTaps {
-                    ui.label(RichText::new("Repeated key").strong());
-                    ui.horizontal_wrapped(|ui| {
-                        egui::ComboBox::from_id_salt("repeat-key").width(110.0).selected_text(key_label(settings.highlight.repeat_key)).show_ui(ui, |ui| {
-                            for key in [0x11, 0x12, 0x10, 0x20, 0x70, 0x71, 0x72, 0x73] { ui.selectable_value(&mut settings.highlight.repeat_key, key, key_label(key)); }
-                        });
-                        if crate::design::compact_reset(ui).on_hover_text("Reset key").clicked() { settings.highlight.repeat_key = 0x11; }
-                    });
-                    self.record_button(ui, locator, Trigger::CtrlTaps);
-                    ui.label("Presses");
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().slider_width = (ui.available_width() - 150.0).clamp(35.0, 200.0);
-                        ui.add(egui::Slider::new(&mut settings.highlight.presses, 2..=6));
-                        if crate::design::compact_reset(ui).on_hover_text("Reset presses").clicked() { settings.highlight.presses = 3; }
-                    });
-                    slider(ui, &mut settings.highlight.interval_ms, 250..=2000, "Time window (ms)", 650);
+                let mut close_keyboard = false;
+                let keyboard_open = if std::mem::take(&mut self.collapse_keyboard) {
+                    Some(false)
                 } else {
-                    ui.label(RichText::new("Hotkey combination").strong());
-                    ui.horizontal_wrapped(|ui| {
-                        egui::ComboBox::from_id_salt("hotkey-combination").width(170.0).selected_text(hotkey_label(&settings.highlight.hotkey)).show_ui(ui, |ui| {
-                            for keys in [
-                                vec![0x11, 0x12],
-                                vec![0x10, 0x11, 0x12],
-                                vec![0x10, 0x11],
-                                vec![0x10, 0x12],
-                                vec![0x10, 0x11, 0x46],
-                                vec![0x12, 0x71],
-                            ] {
-                                let label = hotkey_label(&keys);
-                                if ui.selectable_value(&mut settings.highlight.hotkey, keys, label).clicked() { self.cancel(locator); }
+                    None
+                };
+                let expanded =
+                    egui::CollapsingHeader::new(crate::i18n::t("Configure activation and effect"))
+                        .id_salt("keyboard-configuration")
+                        .open(keyboard_open)
+                        .show(ui, |ui| {
+                            ui.spacing_mut().slider_width =
+                                (ui.available_width() - 70.0).clamp(60.0, 200.0);
+                            ui.horizontal_wrapped(|ui| {
+                                if crate::design::mode_button(
+                                    ui,
+                                    "Repeated key",
+                                    settings.highlight.trigger == Trigger::CtrlTaps,
+                                )
+                                .clicked()
+                                {
+                                    settings.highlight.trigger = Trigger::CtrlTaps;
+                                }
+                                if crate::design::mode_button(
+                                    ui,
+                                    "Hotkey combination",
+                                    settings.highlight.trigger == Trigger::Hotkey,
+                                )
+                                .clicked()
+                                {
+                                    settings.highlight.trigger = Trigger::Hotkey;
+                                }
+                            });
+                            if settings.highlight.trigger == Trigger::CtrlTaps {
+                                ui.label(RichText::new(crate::i18n::t("Repeated key")).strong());
+                                ui.horizontal_wrapped(|ui| {
+                                    egui::ComboBox::from_id_salt("repeat-key")
+                                        .width(110.0)
+                                        .selected_text(crate::i18n::t(
+                                            &(key_label(settings.highlight.repeat_key)),
+                                        ))
+                                        .show_ui(ui, |ui| {
+                                            for key in
+                                                [0x11, 0x12, 0x10, 0x20, 0x70, 0x71, 0x72, 0x73]
+                                            {
+                                                ui.selectable_value(
+                                                    &mut settings.highlight.repeat_key,
+                                                    key,
+                                                    key_label(key),
+                                                );
+                                            }
+                                        });
+                                    if crate::design::compact_reset(ui)
+                                        .on_hover_text(crate::i18n::t("Reset key"))
+                                        .clicked()
+                                    {
+                                        settings.highlight.repeat_key = 0x11;
+                                    }
+                                });
+                                self.record_button(ui, locator, Trigger::CtrlTaps);
+                                ui.label(crate::i18n::t("Presses"));
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().slider_width = (ui.available_width()
+                                        - crate::design::reset_width(ui)
+                                        - 85.0)
+                                        .clamp(25.0, 200.0);
+                                    ui.add(egui::Slider::new(
+                                        &mut settings.highlight.presses,
+                                        2..=6,
+                                    ));
+                                    if crate::design::compact_reset(ui)
+                                        .on_hover_text(crate::i18n::t("Reset presses"))
+                                        .clicked()
+                                    {
+                                        settings.highlight.presses = 3;
+                                    }
+                                });
+                                slider(
+                                    ui,
+                                    &mut settings.highlight.interval_ms,
+                                    250..=2000,
+                                    "Time window (ms)",
+                                    650,
+                                );
+                            } else {
+                                ui.label(
+                                    RichText::new(crate::i18n::t("Hotkey combination")).strong(),
+                                );
+                                ui.horizontal_wrapped(|ui| {
+                                    egui::ComboBox::from_id_salt("hotkey-combination")
+                                        .width(170.0)
+                                        .selected_text(crate::i18n::t(
+                                            &(hotkey_label(&settings.highlight.hotkey)),
+                                        ))
+                                        .show_ui(ui, |ui| {
+                                            for keys in [
+                                                vec![0x11, 0x12],
+                                                vec![0x10, 0x11, 0x12],
+                                                vec![0x10, 0x11],
+                                                vec![0x10, 0x12],
+                                                vec![0x10, 0x11, 0x46],
+                                                vec![0x12, 0x71],
+                                            ] {
+                                                let label = hotkey_label(&keys);
+                                                if ui
+                                                    .selectable_value(
+                                                        &mut settings.highlight.hotkey,
+                                                        keys,
+                                                        crate::i18n::t(&(label)),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    self.cancel(locator);
+                                                }
+                                            }
+                                        });
+                                    if crate::design::compact_reset(ui)
+                                        .on_hover_text(crate::i18n::t("Reset hotkey"))
+                                        .clicked()
+                                    {
+                                        settings.highlight.hotkey = Highlight::default().hotkey;
+                                        self.cancel(locator);
+                                    }
+                                });
+                                self.record_button(ui, locator, Trigger::Hotkey);
                             }
+                            if self.recording.is_some() {
+                                ui.label(
+                                    RichText::new(crate::i18n::t(
+                                        "Recording: press your key(s), then release all keys.",
+                                    ))
+                                    .strong(),
+                                );
+                            }
+                            if let Some(notice) = &self.notice {
+                                ui.label(crate::i18n::t(&(notice)));
+                            }
+                            ui.weak(crate::i18n::t(
+                        "Keys are passed through to other apps. Avoid shortcuts already in use.",
+                    ));
+                            ui.add_space(4.0);
+                            ui.push_id("keyboard-effects", |ui| {
+                                self.effect_options(ui, &mut settings.highlight.style, false)
+                            });
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        locator.is_some() && settings.ctrl_highlight,
+                                        crate::design::ThemedButton::new(crate::i18n::t(
+                                            "Test at cursor",
+                                        )),
+                                    )
+                                    .clicked()
+                                {
+                                    if let Some(locator) = locator {
+                                        locator.preview();
+                                    }
+                                }
+                            });
+                            if settings.highlight != before {
+                                self.preview_started = Some(now);
+                            }
+                            self.preview(ui, &settings.highlight, now);
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if crate::design::button(ui, "Close  \u{2191}").clicked() {
+                                            close_keyboard = true;
+                                        }
+                                    },
+                                );
+                            });
                         });
-                        if crate::design::compact_reset(ui).on_hover_text("Reset hotkey").clicked() { settings.highlight.hotkey = Highlight::default().hotkey; self.cancel(locator); }
-                    });
-                    self.record_button(ui, locator, Trigger::Hotkey);
+                if close_keyboard {
+                    self.collapse_keyboard = true;
+                    ui.ctx().request_repaint();
+                    self.cancel(locator);
                 }
-                if self.recording.is_some() { ui.label(RichText::new("Recording: press your key(s), then release all keys.").strong()); }
-                if let Some(notice) = &self.notice { ui.label(notice); }
-                ui.weak("Keys are passed through to other apps. Avoid shortcuts already in use.");
-                ui.add_space(4.0);
-                ui.push_id("keyboard-effects", |ui| self.effect_options(ui, &mut settings.highlight.style, false));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(locator.is_some() && settings.ctrl_highlight, crate::design::ThemedButton::new("Test at cursor")).clicked() { if let Some(locator) = locator { locator.preview(); } }
-                });
-                if settings.highlight != before { self.preview_started = Some(now); }
-                self.preview(ui, &settings.highlight, now);
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::design::button(ui, "Close  \u{2191}").clicked() { close_keyboard = true; }
-                });
-});
-
-            });
-            if close_keyboard { self.collapse_keyboard = true; ui.ctx().request_repaint(); self.cancel(locator); }
-            if expanded.body_response.is_none() { self.preview_started = None; }
-            if expanded.body_response.is_none() && self.recording.is_some() { self.cancel(locator); }
-            });
-            egui::Frame::new().fill(fill).corner_radius(14).inner_margin(14).show(&mut columns[1], |ui| {
+                if expanded.body_response.is_none() {
+                    self.preview_started = None;
+                }
+                if expanded.body_response.is_none() && self.recording.is_some() {
+                    self.cancel(locator);
+                }
+                keyboard_open_body = expanded.body_response.is_some();
+            }
+            let mut shake_card = frame.begin(&mut columns[1]);
+            {
+                let ui = &mut shake_card.content_ui;
                 ui.set_width((card_width - 28.0).max(0.0));
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 let mut clip = ui.clip_rect();
@@ -225,45 +384,140 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     card_icon(ui, "~");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let active = settings.shake.enabled;
-                        let color = if active { Color32::from_rgb(73, 195, 120) } else { ui.visuals().weak_text_color() };
+                        let color = if active {
+                            Color32::from_rgb(73, 195, 120)
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
                         ui.scope(|ui| {
                             ui.visuals_mut().selection.bg_fill = Color32::from_rgb(31, 110, 67);
-                            ui.add_enabled(locator.is_some(), egui::Checkbox::new(&mut settings.shake.enabled, RichText::new(if active { "Enabled" } else { "Disabled" }).color(color)));
+                            ui.add_enabled(
+                                locator.is_some(),
+                                egui::Checkbox::new(
+                                    &mut settings.shake.enabled,
+                                    RichText::new(crate::i18n::t(
+                                        &(if active { "Enabled" } else { "Disabled" }),
+                                    ))
+                                    .color(color),
+                                ),
+                            );
                         });
                     });
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new("Shake to find").size(17.0).strong());
-                ui.label(RichText::new("Move your mouse back and forth or in circles to find it.").weak());
+                ui.label(
+                    RichText::new(crate::i18n::t("Shake to find"))
+                        .size(17.0)
+                        .strong(),
+                );
+                card_description(
+                    ui,
+                    "Move your mouse back and forth or in circles to find it.",
+                );
                 ui.add_space(6.0);
                 ui.label(RichText::new(settings.shake.effect.label()).strong());
                 let mut close_shake = false;
-                let shake_open = if std::mem::take(&mut self.collapse_shake) { Some(false) } else { None };
-                let shake_expanded = egui::CollapsingHeader::new("Configure detection and effect").id_salt("shake-configuration").open(shake_open).show(ui, |ui| {
-                    ui.label(RichText::new("Shake detection").strong());
-                    slider(ui, &mut settings.shake.sensitivity, 1..=100, "Sensitivity (%)", 65);
-                    ui.label(RichText::new("Higher sensitivity needs smaller movements.").small().weak());
-                    slider(ui, &mut settings.shake.reversals, 2..=10, "Direction changes", 5);
-                    slider(ui, &mut settings.shake.interval_ms, 250..=2000, "Time per direction change (ms)", 500);
-                    ui.add_space(4.0);
-                    ui.push_id("shake-effects", |ui| self.effect_options(ui, &mut settings.shake.style, true));
-                    if ui.add_enabled(locator.is_some() && settings.shake.enabled, crate::design::ThemedButton::new("Test at cursor")).clicked() {
-                        if let Some(locator) = locator { locator.preview_shake(); }
-                    }
-                    if settings.shake.style != before_shake { self.shake_preview_started = Some(now); }
-                    let started = *self.shake_preview_started.get_or_insert(now);
-                    crate::effect_preview::show(ui, &settings.shake.style, (now - started) as f32, true);
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::design::button(ui, "Close  \u{2191}").clicked() { close_shake = true; }
-                    });
-});
-                });
-                if close_shake { self.collapse_shake = true; ui.ctx().request_repaint(); }
-                if shake_expanded.body_response.is_none() { self.shake_preview_started = None; }
+                let shake_open = if std::mem::take(&mut self.collapse_shake) {
+                    Some(false)
+                } else {
+                    None
+                };
+                let shake_expanded =
+                    egui::CollapsingHeader::new(crate::i18n::t("Configure detection and effect"))
+                        .id_salt("shake-configuration")
+                        .open(shake_open)
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(crate::i18n::t("Shake detection")).strong());
+                            slider(
+                                ui,
+                                &mut settings.shake.sensitivity,
+                                1..=100,
+                                "Sensitivity (%)",
+                                65,
+                            );
+                            ui.label(
+                                RichText::new(crate::i18n::t(
+                                    "Higher sensitivity needs smaller movements.",
+                                ))
+                                .small()
+                                .weak(),
+                            );
+                            slider(
+                                ui,
+                                &mut settings.shake.reversals,
+                                2..=10,
+                                "Direction changes",
+                                5,
+                            );
+                            slider(
+                                ui,
+                                &mut settings.shake.interval_ms,
+                                250..=2000,
+                                "Time per direction change (ms)",
+                                500,
+                            );
+                            ui.add_space(4.0);
+                            ui.push_id("shake-effects", |ui| {
+                                self.effect_options(ui, &mut settings.shake.style, true)
+                            });
+                            if ui
+                                .add_enabled(
+                                    locator.is_some() && settings.shake.enabled,
+                                    crate::design::ThemedButton::new(crate::i18n::t(
+                                        "Test at cursor",
+                                    )),
+                                )
+                                .clicked()
+                            {
+                                if let Some(locator) = locator {
+                                    locator.preview_shake();
+                                }
+                            }
+                            if settings.shake.style != before_shake {
+                                self.shake_preview_started = Some(now);
+                            }
+                            let started = *self.shake_preview_started.get_or_insert(now);
+                            crate::effect_preview::show(
+                                ui,
+                                &settings.shake.style,
+                                (now - started) as f32,
+                                true,
+                            );
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if crate::design::button(ui, "Close  \u{2191}").clicked() {
+                                            close_shake = true;
+                                        }
+                                    },
+                                );
+                            });
+                        });
+                if close_shake {
+                    self.collapse_shake = true;
+                    ui.ctx().request_repaint();
+                }
+                if shake_expanded.body_response.is_none() {
+                    self.shake_preview_started = None;
+                }
 
-            });
+                shake_open_body = shake_expanded.body_response.is_some();
+            }
+            if !keyboard_open_body && !shake_open_body {
+                let height = keyboard_card
+                    .content_ui
+                    .min_rect()
+                    .height()
+                    .max(shake_card.content_ui.min_rect().height());
+                let bottom = keyboard_card.content_ui.min_rect().top() + height;
+                keyboard_card.content_ui.expand_to_include_y(bottom);
+                let bottom = shake_card.content_ui.min_rect().top() + height;
+                shake_card.content_ui.expand_to_include_y(bottom);
+            }
+            keyboard_card.end(&mut columns[0]);
+            shake_card.end(&mut columns[1]);
         });
         if self
             .recording
@@ -282,7 +536,10 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             "Record hotkey"
         };
         if ui
-            .add_enabled(locator.is_some(), crate::design::ThemedButton::new(label))
+            .add_enabled(
+                locator.is_some(),
+                crate::design::ThemedButton::new(crate::i18n::t(&(label))),
+            )
             .clicked()
         {
             if self.recording.is_some() {
@@ -297,9 +554,9 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         }
     }
     fn effect_options(&mut self, ui: &mut egui::Ui, config: &mut EffectStyle, shake: bool) {
-        ui.label(RichText::new("Effect").strong());
+        ui.label(RichText::new(crate::i18n::t("Effect")).strong());
         egui::ComboBox::from_id_salt("effect")
-            .selected_text(config.effect.label())
+            .selected_text(crate::i18n::t(&(config.effect.label())))
             .show_ui(ui, |ui| {
                 for effect in Effect::ALL {
                     ui.selectable_value(&mut config.effect, effect, effect.label());
@@ -394,7 +651,7 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             );
             slider(ui, &mut config.brackets_width, 1..=12, "Line width (px)", 4);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Bracket color");
+                ui.label(crate::i18n::t("Bracket color"));
                 crate::color_picker::edit(ui, &mut config.brackets_color);
                 if crate::design::compact_reset(ui).clicked() {
                     config.brackets_color = Highlight::default().brackets_color;
@@ -416,7 +673,7 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 1800,
             );
             ui.label(
-                RichText::new("Uses your current Windows cursor.")
+                RichText::new(crate::i18n::t("Uses your current Windows cursor."))
                     .small()
                     .weak(),
             );
@@ -479,7 +736,10 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 "Opacity (%)",
                 90,
             );
-            ui.checkbox(&mut config.crosshair_fullscreen, "Full screen lines");
+            ui.checkbox(
+                &mut config.crosshair_fullscreen,
+                crate::i18n::t("Full screen lines"),
+            );
             if !config.crosshair_fullscreen {
                 slider(
                     ui,
@@ -490,7 +750,7 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 );
             }
             ui.horizontal_wrapped(|ui| {
-                ui.label("Line color");
+                ui.label(crate::i18n::t("Line color"));
                 crate::color_picker::edit(ui, &mut config.crosshair_color);
                 if crate::design::compact_reset(ui).clicked() {
                     config.crosshair_color = Highlight::default().crosshair_color;
@@ -538,10 +798,11 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         preset: &mut Option<&'static str>,
         noun: &str,
     ) {
+        let noun = crate::i18n::t(noun);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Color presets");
+            ui.label(crate::i18n::t("Color presets"));
             egui::ComboBox::from_id_salt("color-presets")
-                .selected_text(preset.unwrap_or("Choose preset"))
+                .selected_text(crate::i18n::t(&(preset.unwrap_or("Choose preset"))))
                 .show_ui(ui, |ui| {
                     for (name, palette) in [
                         (
@@ -575,7 +836,10 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ("Neon", vec![[255, 45, 190], [85, 255, 170], [120, 85, 255]]),
                         ("Fire", vec![[255, 55, 35], [255, 140, 25], [255, 225, 100]]),
                     ] {
-                        if ui.selectable_label(*preset == Some(name), name).clicked() {
+                        if ui
+                            .selectable_label(*preset == Some(name), crate::i18n::t(&(name)))
+                            .clicked()
+                        {
                             *preset = Some(name);
                             ui.close_menu();
                             *count = palette.len() as u32;
@@ -594,8 +858,23 @@ ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         while colors.len() < *count as usize {
             colors.push(*fallback);
         }
-        let groups = if ui.available_width() >= 344.0 { 2 } else { 1 };
-        egui::Grid::new("ring-color-grid")
+        let reset_width = crate::design::reset_width(ui);
+        let label_width = ui
+            .painter()
+            .layout_no_wrap(
+                format!("{noun} 10"),
+                egui::TextStyle::Body.resolve(ui.style()),
+                ui.visuals().text_color(),
+            )
+            .size()
+            .x;
+        let group_width = label_width + 34.0 + reset_width + 24.0;
+        let groups = if ui.available_width() >= group_width * 2.0 {
+            2
+        } else {
+            1
+        };
+        egui::Grid::new(("ring-color-grid", groups, &noun))
             .min_col_width(0.0)
             .num_columns(groups * 3)
             .spacing(egui::vec2(8.0, 6.0))
@@ -639,7 +918,7 @@ fn card_icon(ui: &mut egui::Ui, label: &str) {
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
-        label,
+        crate::i18n::t(&(label)),
         egui::FontId::proportional(14.0),
         color,
     );
@@ -648,11 +927,36 @@ fn card_icon(ui: &mut egui::Ui, label: &str) {
 fn single_color(ui: &mut egui::Ui, label: &str, color: &mut [u8; 3], default: [u8; 3]) {
     ui.push_id(label, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.label(label);
+            ui.label(crate::i18n::t(&(label)));
             crate::color_picker::edit(ui, color);
             if crate::design::compact_reset(ui).clicked() {
                 *color = default;
             }
         })
     });
+}
+
+fn card_description(ui: &mut egui::Ui, text: &str) {
+    let width = ui.available_width();
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let height = [
+        "Highlight your pointer with repeated key presses or a hotkey.",
+        "Move your mouse back and forth or in circles to find it.",
+    ]
+    .into_iter()
+    .flat_map(crate::i18n::text_variants)
+    .map(|text| {
+        ui.painter()
+            .layout(text, font.clone(), ui.visuals().weak_text_color(), width)
+            .size()
+            .y
+    })
+    .fold(0.0_f32, f32::max);
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, height),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.label(RichText::new(crate::i18n::t(text)).weak());
+        },
+    );
 }

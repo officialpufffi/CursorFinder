@@ -362,11 +362,13 @@ pub fn theme_switch(ui: &mut egui::Ui, dark: &mut bool, t: f32) -> egui::Respons
             egui::StrokeKind::Outside,
         );
     }
-    response.on_hover_text(if *dark {
-        "Switch to light mode"
-    } else {
-        "Switch to dark mode"
-    })
+    response.on_hover_text(crate::i18n::t(
+        &(if *dark {
+            "Switch to light mode"
+        } else {
+            "Switch to dark mode"
+        }),
+    ))
 }
 pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
     let (rect, allocation) = ui.allocate_exact_size(egui::vec2(72.0, 22.0), egui::Sense::hover());
@@ -407,7 +409,7 @@ pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
     painter.text(
         rect.left_center() + egui::vec2(25.0, 0.0),
         egui::Align2::LEFT_CENTER,
-        "GitHub",
+        crate::i18n::t("GitHub"),
         egui::FontId::proportional(14.0),
         color,
     );
@@ -427,25 +429,28 @@ pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
             input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space)
         });
     if response.clicked() || keyboard {
-        ui.ctx()
-            .open_url(egui::OpenUrl::new_tab("https://github.com/officialpufffi"));
+        ui.ctx().open_url(egui::OpenUrl::new_tab(
+            "https://github.com/officialpufffi/CursorFinder",
+        ));
     }
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text("github.com/officialpufffi")
+        .on_hover_text(crate::i18n::t("github.com/officialpufffi/CursorFinder"))
 }
 
-pub struct ThemedButton<'a> {
-    label: &'a str,
+pub struct ThemedButton {
+    label: String,
 }
-impl<'a> ThemedButton<'a> {
-    pub fn new(label: &'a str) -> Self {
-        Self { label }
+impl ThemedButton {
+    pub fn new(label: impl AsRef<str>) -> Self {
+        Self {
+            label: label.as_ref().to_owned(),
+        }
     }
 }
-impl egui::Widget for ThemedButton<'_> {
+impl egui::Widget for ThemedButton {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        draw_button(ui, self.label, 130.0, 30.0, false)
+        draw_button(ui, &self.label, 130.0, 30.0, false)
     }
 }
 pub fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
@@ -453,6 +458,18 @@ pub fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 }
 pub fn compact_reset(ui: &mut egui::Ui) -> egui::Response {
     draw_button(ui, "Reset", 68.0, 30.0, false)
+}
+pub fn reset_width(ui: &egui::Ui) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            crate::i18n::t("Reset"),
+            egui::FontId::proportional(14.0),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x
+        .max(44.0)
+        + 24.0
 }
 pub fn mode_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     draw_button(ui, label, 130.0, 30.0, selected)
@@ -464,6 +481,17 @@ fn draw_button(
     height: f32,
     selected: bool,
 ) -> egui::Response {
+    let label = crate::i18n::t(label);
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(
+            label.clone(),
+            egui::FontId::proportional(14.0),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x;
+    let width = width.max(text_width + 24.0).min(ui.max_rect().width());
     let (rect, allocated) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let mut response = ui.interact(rect, allocated.id.with("button"), egui::Sense::click());
     #[cfg(debug_assertions)]
@@ -528,7 +556,7 @@ fn draw_button(
     ui.painter().text(
         painted_rect.center(),
         egui::Align2::CENTER_CENTER,
-        label,
+        &label,
         egui::FontId::proportional(12.0),
         if selected {
             Color32::WHITE
@@ -545,7 +573,7 @@ fn draw_button(
         );
     }
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &label)
     });
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -646,7 +674,7 @@ pub fn split_close_button(ui: &mut egui::Ui) -> CloseAction {
     ui.painter().text(
         main_rect.center(),
         egui::Align2::CENTER_CENTER,
-        "Close",
+        crate::i18n::t("Close"),
         egui::FontId::proportional(12.0),
         text,
     );
@@ -710,7 +738,7 @@ pub fn split_close_button(ui: &mut egui::Ui) -> CloseAction {
             ui.painter().text(
                 row.left_center() + egui::vec2(30.0, 0.0),
                 egui::Align2::LEFT_CENTER,
-                "Quit CursorFinder",
+                crate::i18n::t("Quit CursorFinder"),
                 egui::FontId::proportional(13.0),
                 ui.visuals().text_color(),
             );
@@ -727,10 +755,12 @@ pub fn split_close_button(ui: &mut egui::Ui) -> CloseAction {
             }
         },
     );
-    main.on_hover_text("Close Settings and keep running in the tray")
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    main.on_hover_text(crate::i18n::t(
+        "Close Settings and keep running in the tray",
+    ))
+    .on_hover_cursor(egui::CursorIcon::PointingHand);
     arrow
-        .on_hover_text("More close options")
+        .on_hover_text(crate::i18n::t("More close options"))
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     #[cfg(debug_assertions)]
     crate::debug::outline(ui.ctx(), rect, "Close");

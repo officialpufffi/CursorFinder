@@ -83,14 +83,14 @@ pub fn edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
                         Err(_) => fields.error = Some("Could not read the clipboard.".into()),
                     }
                 }
-                ui.label("RGB");
+                ui.label(crate::i18n::t("RGB"));
                 if ui
                     .add(
                         egui::TextEdit::singleline(&mut fields.rgb)
                             .desired_width(112.0)
-                            .hint_text("RGB"),
+                            .hint_text(crate::i18n::t("RGB")),
                     )
-                    .on_hover_text("RGB: R, G, B (0–255)")
+                    .on_hover_text(crate::i18n::t("RGB: R, G, B (0–255)"))
                     .changed()
                 {
                     if let Some(value) = parse_rgb(&fields.rgb) {
@@ -99,14 +99,14 @@ pub fn edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
                         fields.error = None;
                     }
                 }
-                ui.label("HEX");
+                ui.label(crate::i18n::t("HEX"));
                 if ui
                     .add(
                         egui::TextEdit::singleline(&mut fields.hex)
                             .desired_width(100.0)
-                            .hint_text("HEX"),
+                            .hint_text(crate::i18n::t("HEX")),
                     )
-                    .on_hover_text("HEX: #RRGGBB")
+                    .on_hover_text(crate::i18n::t("HEX: #RRGGBB"))
                     .changed()
                 {
                     if let Some(value) = parse_hex(&fields.hex) {
@@ -126,7 +126,7 @@ pub fn edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
                 fields.error = None;
             }
             if let Some(error) = &fields.error {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error)));
             }
             fields.value = *color;
             ui.ctx()
@@ -187,11 +187,13 @@ fn icon_button(ui: &mut egui::Ui, paste: bool) -> egui::Response {
         )
     });
     response
-        .on_hover_text(if paste {
-            "Paste color"
-        } else {
-            "Copy color as HEX"
-        })
+        .on_hover_text(crate::i18n::t(
+            &(if paste {
+                "Paste color"
+            } else {
+                "Copy color as HEX"
+            }),
+        ))
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

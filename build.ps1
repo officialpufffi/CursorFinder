@@ -100,6 +100,9 @@ try {
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.rs' -File -Recurse |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
+        $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'locales') -File |
+            Where-Object { $_.Extension -in @('.json', '.md') } |
+            ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::Open(

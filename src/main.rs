@@ -19,7 +19,12 @@ mod exclusions;
 #[cfg(windows)]
 mod highlight_ui;
 #[cfg(windows)]
+mod i18n;
+#[cfg(windows)]
 mod instance;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod locale_format;
 #[cfg(windows)]
 mod locator;
 #[cfg(windows)]
@@ -28,6 +33,8 @@ mod settings;
 mod shake;
 #[cfg(windows)]
 mod update_ui;
+#[cfg(windows)]
+mod updater;
 
 #[cfg(windows)]
 const DEFAULT_WINDOW_SIZE: [f32; 2] = [900.0, 650.0];
@@ -47,7 +54,7 @@ fn main() -> eframe::Result {
     .into_rgba8();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("CursorFinder Settings")
+            .with_title(crate::i18n::t("CursorFinder Settings"))
             .with_icon(eframe::egui::IconData {
                 width: icon.width(),
                 height: icon.height(),
