@@ -113,7 +113,11 @@ impl UpdatePanel {
         ));
         if let Some(release) = &release {
             ui.add_space(8.0);
-            let accent = ui.visuals().hyperlink_color;
+            let accent = if ui.visuals().dark_mode {
+                egui::Color32::from_rgb(74, 205, 132)
+            } else {
+                egui::Color32::from_rgb(22, 126, 67)
+            };
             ui.colored_label(
                 accent,
                 RichText::new(crate::i18n::t("A new version is available")).strong(),
@@ -124,9 +128,15 @@ impl UpdatePanel {
                     self.changelog_open = true;
                 }
                 if simulated {
-                    ui.add_enabled(false, crate::design::ThemedButton::new("Download update"));
+                    ui.add_enabled(
+                        false,
+                        crate::design::ThemedButton::new("Download update").emphasized(),
+                    );
                 } else if let Some(path) = self.client.ready.clone() {
-                    if crate::design::button(ui, "Install and restart").clicked() {
+                    if ui
+                        .add(crate::design::ThemedButton::new("Install and restart").emphasized())
+                        .clicked()
+                    {
                         match settings.save().and_then(|_| crate::updater::install(&path)) {
                             Ok(()) => {
                                 self.quit_for_update = true;
@@ -139,7 +149,7 @@ impl UpdatePanel {
                     if ui
                         .add_enabled(
                             !self.client.busy(),
-                            crate::design::ThemedButton::new("Download update"),
+                            crate::design::ThemedButton::new("Download update").emphasized(),
                         )
                         .clicked()
                     {

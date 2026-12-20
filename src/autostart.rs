@@ -40,7 +40,9 @@ pub fn background_start() -> bool {
 }
 
 pub fn show_settings_on_launch() -> bool {
-    !background_start() && std::env::args_os().any(|arg| arg == "--show-settings")
+    !background_start()
+        && (std::env::args_os().any(|arg| arg == "--show-settings")
+            || crate::updater::installation_dir().is_none())
 }
 
 pub fn status() -> io::Result<Status> {

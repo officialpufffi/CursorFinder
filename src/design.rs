@@ -440,17 +440,24 @@ pub fn github_link(ui: &mut egui::Ui) -> egui::Response {
 
 pub struct ThemedButton {
     label: String,
+    emphasized: bool,
 }
 impl ThemedButton {
     pub fn new(label: impl AsRef<str>) -> Self {
         Self {
             label: label.as_ref().to_owned(),
+            emphasized: false,
         }
+    }
+
+    pub fn emphasized(mut self) -> Self {
+        self.emphasized = true;
+        self
     }
 }
 impl egui::Widget for ThemedButton {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        draw_button(ui, &self.label, 130.0, 30.0, false)
+        draw_button(ui, &self.label, 130.0, 30.0, self.emphasized)
     }
 }
 pub fn button(ui: &mut egui::Ui, label: &str) -> egui::Response {
