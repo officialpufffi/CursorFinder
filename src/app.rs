@@ -232,6 +232,14 @@ impl eframe::App for CursorFinder {
                 self.error = self.settings.save().err();
             }
         }
+        if !settings_visible {
+            #[cfg(debug_assertions)]
+            {
+                crate::debug::panels(ctx);
+                crate::gif_export::show(ctx, &self.settings);
+            }
+            return;
+        }
         let previous_tracking = self.settings.track_apps;
         let previous_history = self.settings.tracked_apps.clone();
         let previous_excluded = self.settings.excluded_apps.clone();

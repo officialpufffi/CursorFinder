@@ -222,7 +222,7 @@ impl UpdatePanel {
                 ui.label(egui::RichText::new(label).size(12.0).weak());
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
                 let color = ui.visuals().hyperlink_color;
-                ui.painter().circle_stroke(rect.center(), 5.5, egui::Stroke::new(1.0, color));
+                ui.painter().circle_stroke(rect.center(), 5.5, egui::Stroke::new(1.0_f32, color));
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "i", egui::FontId::proportional(10.0), color);
                 response.on_hover_text(crate::i18n::t("Remaining GitHub API requests for your public IP, shared with other unauthenticated apps. Refreshed when Settings opens and every five minutes while visible. The status request does not use the regular quota. The countdown shows when GitHub resets the hourly limit."));
             });

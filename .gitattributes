@@ -1,3 +1,4 @@
 THIRD_PARTY_LICENSES.html linguist-generated=true linguist-detectable=false
 licenses/manifest.json linguist-generated=true
 licenses/upstream/** linguist-vendored=true
+vendor/** linguist-vendored=true

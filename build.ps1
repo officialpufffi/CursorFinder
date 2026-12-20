@@ -133,7 +133,9 @@ try {
     }
 
     if ($IncludeSource) {
-        $sourceFiles = @('Cargo.toml', 'Cargo.lock', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.html', '.gitignore', 'build.ps1', 'build.rs')
+        $sourceFiles = @('Cargo.toml', 'Cargo.lock', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.html', '.gitignore', '.gitattributes', 'build.ps1', 'build.rs')
+        $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'vendor') -File -Force -Recurse |
+            ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'licenses') -File -Recurse |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'installer') -File -Recurse |

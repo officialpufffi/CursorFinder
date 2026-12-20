@@ -9,3 +9,5 @@ The inventory includes build dependencies as well as runtime dependencies. It pr
 The HTML is embedded in the EXE. The installer additionally installs the project license and HTML overview. Source archives include the generator, manifest and upstream notice copies.
 
 The overview also acknowledges Inno Setup separately as the installer builder. Its license is preserved from the installed Inno Setup 7.1.1 package in `upstream/inno-setup-7.1.1/LICENSE.txt`; this component is not part of the portable executable.
+
+The checked-in eframe 0.31.1 source in `vendor/eframe` includes a local event-loop fix for hidden Windows tray windows. Its original licenses are retained. The changes and upstream references are documented in `vendor/eframe/CURSORFINDER-PATCH.md`.
