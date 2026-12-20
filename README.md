@@ -27,7 +27,7 @@ Enable **Start with Windows** under **General** to launch quietly in the tray wh
 
 Under **General → Excluded apps**, choose an open app or browse for an executable. Effects pause only while that app is in the foreground. **Track apps**, enabled by default, remembers opened apps locally so you can add them later. Search either list, then drag an app across or select it and use the arrows. Turning tracking off stops collection and keeps the existing history.
 
-Choose **System language**, **English**, or **Deutsch** from the language picker beside the appearance switch. The selection is saved and takes effect immediately.
+Choose **System language**, **Deutsch**, **English**, **Español**, or **Français** from the language picker beside the appearance switch. The selection is saved and takes effect immediately.
 
 CursorFinder can check GitHub for new releases automatically or on demand. Read the release notes, download the update, then choose **Install and restart**. Portable copies replace their EXE; installed copies run the new Setup installer. Your settings are kept. Updates require a writable application folder.
 
