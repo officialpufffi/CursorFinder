@@ -15,9 +15,9 @@ Setup shows the installed version and lets you choose its included version or a 
 
 Both offer **Pulse / Ripple**, **Spotlight**, **Crosshair**, **Orbit**, **Focus brackets**, **Magnify**, **Halo**, and **Trail**. Adjust colors, sizes, and timing, and watch the animated previews. Keyboard and shake settings are saved separately.
 
-Magnify enlarges your current cursor, keeping its shape and colors. Keep shaking to grow it further; after a pause, it shrinks back. Effects stop when Windows hides the pointer.
+Effects stop when Windows hides the pointer.
 
-Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray menu or **Quit CursorFinder** under the arrow next to the window's **Close** button.
+Closing Settings keeps CursorFinder running in the system tray. To quit, select **Quit** from the tray menu or **Quit CursorFinder** from the drop-down menu next to the **Close** button.
 
 Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 
@@ -51,8 +51,6 @@ To add a translation, copy a language JSON file in `locales/`, translate it, and
 Builds are organized under `builds/development/<version>/` and `builds/release/<version>/`.
 
 Release builds produce `CursorFinder.exe` and `CursorFinder-<version>-Setup.exe` in the same output folder. Development builds produce the portable EXE unless `-Installer` is specified. No portable ZIP is needed; `-IncludeSource` creates a separate source ZIP.
-
-Updates come from GitHub Releases, with the matching download selected for your portable or installed copy. Downloads are verified before installation, and your settings are kept when updating or uninstalling.
 
 ## License
 
