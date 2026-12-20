@@ -28,3 +28,6 @@ german.NewReleaseReady=Ein neueres Release ist verfügbar. Bei Auswahl wird dess
 german.DownloadingSetup=Der neue Installer wird heruntergeladen und geprüft...
 german.DownloadSetupFailed=Der neue Installer konnte nicht heruntergeladen oder geprüft werden. Versuche es erneut oder wähle die enthaltene Version.
 german.DowngradeBlocked=Eine neuere Version von CursorFinder ist bereits installiert. Dieser Installer ersetzt sie nicht durch eine ältere Version.
+
+english.CloseRunningApp=CursorFinder is running. Close it and continue with Setup? Your settings will be saved.
+german.CloseRunningApp=CursorFinder wird gerade ausgeführt. Soll CursorFinder geschlossen und die Installation fortgesetzt werden? Deine Einstellungen werden gespeichert.

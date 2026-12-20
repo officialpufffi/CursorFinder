@@ -274,5 +274,8 @@
   "restart_failed": "CursorFinder konnte nicht neu gestartet werden.",
   "update_installer_prepare_failed": "Der Update-Installer konnte nicht vorbereitet werden.",
   "portable_edition": "Portable",
-  "installed_edition": "Installiert"
+  "installed_edition": "Installiert",
+  "click_to_view_licenses": "Klicken, um die Lizenzen anzuzeigen",
+  "open_license_error": "Die Lizenzübersicht konnte nicht geöffnet werden.",
+  "licenses": "Lizenzen"
 }

@@ -90,6 +90,9 @@ try {
     if ($target -notmatch '-pc-windows-msvc$') { throw 'Use a Windows MSVC Rust toolchain.' }
     if ($packageInstaller -and $target -ne 'x86_64-pc-windows-msvc') { throw 'Installer packaging currently requires the x86_64-pc-windows-msvc toolchain.' }
     $arguments += @('--target', $target)
+    & cargo fetch --locked --target $target
+    if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the locked dependencies for the license overview.' }
+    & (Join-Path $PSScriptRoot 'scripts\generate-licenses.ps1') -Target $target
 
     Write-Host "Building CursorFinder $($package.version) ($buildType, $target)..."
     & cargo @arguments
@@ -130,7 +133,9 @@ try {
     }
 
     if ($IncludeSource) {
-        $sourceFiles = @('Cargo.toml', 'Cargo.lock', 'README.md', '.gitignore', 'build.ps1', 'build.rs')
+        $sourceFiles = @('Cargo.toml', 'Cargo.lock', 'README.md', 'LICENSE', 'THIRD_PARTY_LICENSES.html', '.gitignore', 'build.ps1', 'build.rs')
+        $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'licenses') -File -Recurse |
+            ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'installer') -File -Recurse |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -File -Recurse |

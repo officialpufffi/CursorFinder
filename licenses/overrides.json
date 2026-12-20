@@ -1,0 +1,170 @@
+[
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "ecolor",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "eframe",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "egui",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "egui-winit",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "egui_glow",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "emath",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "epaint",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-MIT",
+        "path": "upstream/egui-0.31.1/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/emilk/egui/1669e52a7ccfc3489c1b0999b9ed48894a0b3887/LICENSE-APACHE",
+        "path": "upstream/egui-0.31.1/LICENSE-APACHE"
+      }
+    ],
+    "name": "epaint_default_fonts",
+    "version": "0.31.1",
+    "commit": "1669e52a7ccfc3489c1b0999b9ed48894a0b3887"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/DoumanAsh/clipboard-win/a71229f8eab05000491982a0e6b4b3e66b3e0c6c/LICENSE",
+        "path": "upstream/clipboard-win-5.5.0/LICENSE"
+      }
+    ],
+    "name": "clipboard-win",
+    "version": "5.5.0",
+    "commit": "a71229f8eab05000491982a0e6b4b3e66b3e0c6c"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE",
+        "path": "upstream/gl_generator-0.14.0/LICENSE"
+      }
+    ],
+    "name": "gl_generator",
+    "version": "0.14.0",
+    "commit": "ea503e8d5fb6d73c6030e6191ce738cd3bf3433e"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE",
+        "path": "upstream/khronos_api-3.1.0/LICENSE"
+      }
+    ],
+    "name": "khronos_api",
+    "version": "3.1.0",
+    "commit": "f150967b1c44ae888e6676f93f639ebc82771bdc"
+  },
+  {
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT",
+        "path": "upstream/profiling-1.0.18/LICENSE-MIT"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE",
+        "path": "upstream/profiling-1.0.18/LICENSE-APACHE"
+      }
+    ],
+    "name": "profiling",
+    "version": "1.0.18",
+    "commit": "8271551172eb6fa4cba47369aedd93790c623df9"
+  }
+]

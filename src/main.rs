@@ -25,6 +25,8 @@ mod instance;
 #[cfg(windows)]
 mod lifecycle;
 #[cfg(windows)]
+mod licenses;
+#[cfg(windows)]
 #[allow(dead_code)]
 mod locale_format;
 #[cfg(windows)]
@@ -64,7 +66,7 @@ fn main() -> eframe::Result {
             })
             .with_inner_size(DEFAULT_WINDOW_SIZE)
             .with_min_inner_size([620.0, 500.0])
-            .with_visible(std::env::args_os().any(|arg| arg == "--show-settings")),
+            .with_visible(crate::autostart::show_settings_on_launch()),
         ..Default::default()
     };
 

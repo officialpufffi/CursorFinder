@@ -274,5 +274,8 @@
   "restart_failed": "Could not restart CursorFinder.",
   "update_installer_prepare_failed": "Could not prepare the update installer.",
   "portable_edition": "Portable",
-  "installed_edition": "Installed"
+  "installed_edition": "Installed",
+  "click_to_view_licenses": "Click to view licenses",
+  "open_license_error": "Could not open the license overview.",
+  "licenses": "Licenses"
 }

@@ -12,6 +12,8 @@ pub struct Instance(HANDLE);
 
 const WINDOW_MARKER: &str = "CursorFinder.SettingsWindow";
 const OPEN_REQUEST: &str = "CursorFinder.ShowSettings";
+const QUIT_REQUEST: &str = "CursorFinder.Quit";
+const QUIT_SUPPORTED: &str = "CursorFinder.CanQuit";
 
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
@@ -25,11 +27,21 @@ impl SettingsWindow {
         if unsafe { SetPropW(window, wide(WINDOW_MARKER).as_ptr(), 1_usize as HANDLE) } == 0 {
             return Err(io::Error::last_os_error());
         }
+        if unsafe { SetPropW(window, wide(QUIT_SUPPORTED).as_ptr(), 1_usize as HANDLE) } == 0 {
+            unsafe {
+                RemovePropW(window, wide(WINDOW_MARKER).as_ptr());
+            }
+            return Err(io::Error::last_os_error());
+        }
         Ok(Self(window))
     }
 
     pub fn take_open_request(&self) -> bool {
         !unsafe { RemovePropW(self.0, wide(OPEN_REQUEST).as_ptr()) }.is_null()
+    }
+
+    pub fn take_quit_request(&self) -> bool {
+        !unsafe { RemovePropW(self.0, wide(QUIT_REQUEST).as_ptr()) }.is_null()
     }
 }
 
@@ -37,6 +49,8 @@ impl Drop for SettingsWindow {
     fn drop(&mut self) {
         unsafe {
             RemovePropW(self.0, wide(OPEN_REQUEST).as_ptr());
+            RemovePropW(self.0, wide(QUIT_REQUEST).as_ptr());
+            RemovePropW(self.0, wide(QUIT_SUPPORTED).as_ptr());
             RemovePropW(self.0, wide(WINDOW_MARKER).as_ptr());
         }
     }
@@ -93,7 +107,9 @@ impl Instance {
         let already_running = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let guard = Self(handle);
         if already_running {
-            show_existing_settings();
+            if !crate::autostart::background_start() {
+                show_existing_settings();
+            }
             drop(guard);
             return Ok(None);
         }

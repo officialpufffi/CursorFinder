@@ -21,6 +21,8 @@ pub struct CursorFinder {
     exiting: Arc<AtomicBool>,
     window: isize,
     settings_window: crate::instance::SettingsWindow,
+    settings_requested: Arc<AtomicBool>,
+    startup_hide_frames: u8,
     installed: bool,
     program_directory: String,
     _tray: TrayIcon,
@@ -80,8 +82,11 @@ impl CursorFinder {
             _ => return Err("A Windows settings window is required.".into()),
         };
         let settings_window = crate::instance::SettingsWindow::register(window)?;
+        let settings_requested = Arc::new(AtomicBool::new(false));
+        let open_signal = Arc::clone(&settings_requested);
         MenuEvent::set_event_handler(Some(Arc::new(move |event| {
             if event.id == settings_id {
+                open_signal.store(true, Ordering::Release);
                 context.send_viewport_cmd(ViewportCommand::Visible(true));
                 context.send_viewport_cmd(ViewportCommand::Minimized(false));
                 unsafe {
@@ -122,7 +127,7 @@ impl CursorFinder {
             .ok_or("Could not locate the application folder.")?
             .display()
             .to_string();
-        if std::env::args_os().any(|arg| arg == "--show-settings") {
+        if crate::autostart::show_settings_on_launch() {
             cc.egui_ctx
                 .send_viewport_cmd(ViewportCommand::Visible(true));
             cc.egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -135,6 +140,12 @@ impl CursorFinder {
             window,
             _tray: tray,
             settings_window,
+            settings_requested,
+            startup_hide_frames: if crate::autostart::show_settings_on_launch() {
+                0
+            } else {
+                2
+            },
             installed,
             program_directory,
             settings_item,
@@ -150,15 +161,31 @@ impl CursorFinder {
 
 impl eframe::App for CursorFinder {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.settings_window.take_quit_request() {
+            if let Err(error) = self.settings.save() {
+                self.error = Some(error);
+                return;
+            }
+            request_quit(ctx, &self.exiting, self.window);
+            return;
+        }
         if self.exiting.load(Ordering::Acquire) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return;
         }
         self.update_panel.tick(ctx, self.settings.automatic_updates);
-        if self.settings_window.take_open_request() {
+        if self.settings_requested.swap(false, Ordering::AcqRel)
+            | self.settings_window.take_open_request()
+        {
+            self.startup_hide_frames = 0;
             ctx.send_viewport_cmd(ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(ViewportCommand::Focus);
+            ctx.request_repaint();
+        }
+        if self.startup_hide_frames > 0 {
+            self.startup_hide_frames -= 1;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
             ctx.request_repaint();
         }
         if self.update_panel.quit_for_update {
@@ -291,12 +318,26 @@ impl eframe::App for CursorFinder {
                     } else {
                         "Portable"
                     });
-                    ui.label(
-                        RichText::new(format!("{version} · {edition}"))
-                            .size(12.0)
-                            .weak(),
-                    )
-                    .on_hover_text(&self.program_directory);
+                    let license_link = ui
+                        .add(
+                            egui::Label::new(
+                                RichText::new(format!("{version} · {edition}"))
+                                    .size(12.0)
+                                    .weak(),
+                            )
+                            .sense(egui::Sense::click()),
+                        )
+                        .on_hover_text(format!(
+                            "{}\n{}",
+                            self.program_directory,
+                            crate::i18n::t("Click to view licenses")
+                        ))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if license_link.clicked() {
+                        if let Err(error) = crate::licenses::open() {
+                            self.error = Some(error);
+                        }
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         match crate::design::split_close_button(ui) {
                             crate::design::CloseAction::Hide => {
@@ -358,6 +399,15 @@ impl eframe::App for CursorFinder {
                             .size(12.0)
                             .weak(),
                         );
+                        ui.add_space(8.0);
+                        if crate::design::button(ui, "Licenses")
+                            .on_hover_text(crate::i18n::t("Click to view licenses"))
+                            .clicked()
+                        {
+                            if let Err(error) = crate::licenses::open() {
+                                self.error = Some(error);
+                            }
+                        }
                         if let Some(error) = &self.error {
                             ui.add_space(12.0);
                             ui.colored_label(ui.visuals().error_fg_color, crate::i18n::t(&(error)));

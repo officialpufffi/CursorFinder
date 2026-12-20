@@ -1,3 +1,10 @@
 /target/
 /builds/
 *.pdb
+/settings.json
+*.exe.update.log
+*.exe.update-error
+*.exe.backup-*
+.DS_Store
+Thumbs.db
+Desktop.ini

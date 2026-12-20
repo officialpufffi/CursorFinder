@@ -5,6 +5,7 @@ mod locale_format;
 fn main() -> std::io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     embed_locales()?;
+    validate_licenses()?;
     println!("cargo:rerun-if-changed=assets/icons/app.ico");
     println!("cargo:rerun-if-env-changed=CURSORFINDER_DEV_BUILD");
     let build_number = std::env::var("CURSORFINDER_DEV_BUILD").unwrap_or_else(|_| "local".into());
@@ -15,6 +16,38 @@ fn main() -> std::io::Result<()> {
             .set("ProductName", "CursorFinder")
             .set("FileDescription", "CursorFinder")
             .compile()?;
+    }
+    Ok(())
+}
+
+fn validate_licenses() -> std::io::Result<()> {
+    use std::{fs, path::PathBuf};
+    for path in [
+        "LICENSE",
+        "Cargo.lock",
+        "THIRD_PARTY_LICENSES.html",
+        "licenses/manifest.json",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("licenses/manifest.json"))?)?;
+    let lock = fs::read_to_string(root.join("Cargo.lock"))?.replace("\r\n", "\n");
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let target = std::env::var("TARGET").unwrap();
+    if manifest["cargo_lock"].as_str() != Some(lock.as_str())
+        || manifest["version"].as_str() != Some(version.as_str())
+        || manifest["target"].as_str() != Some(target.as_str())
+    {
+        return Err(std::io::Error::other(
+            "License overview is out of date. Run scripts/generate-licenses.ps1 before building.",
+        ));
+    }
+    if !root.join("THIRD_PARTY_LICENSES.html").is_file() {
+        return Err(std::io::Error::other(
+            "Missing HTML license overview. Run scripts/generate-licenses.ps1.",
+        ));
     }
     Ok(())
 }

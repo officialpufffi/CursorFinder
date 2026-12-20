@@ -20,6 +20,7 @@ fn command(path: &Path, portable: bool) -> Vec<u16> {
     let mut result = vec![b'"' as u16];
     result.extend(path.as_os_str().encode_wide());
     result.push(b'"' as u16);
+    result.extend(" --autostart".encode_utf16());
     if portable {
         result.extend(" --portable".encode_utf16());
     }
@@ -32,6 +33,14 @@ fn current_command() -> io::Result<Vec<u16>> {
         &std::env::current_exe()?,
         std::env::args_os().any(|arg| arg == "--portable"),
     ))
+}
+
+pub fn background_start() -> bool {
+    std::env::args_os().any(|arg| arg == "--autostart")
+}
+
+pub fn show_settings_on_launch() -> bool {
+    !background_start() && std::env::args_os().any(|arg| arg == "--show-settings")
 }
 
 pub fn status() -> io::Result<Status> {
@@ -162,7 +171,7 @@ mod tests {
             assert_eq!(
                 text,
                 format!(
-                    "\"C:\\My Tools\\CursorFinder.exe\"{}",
+                    "\"C:\\My Tools\\CursorFinder.exe\" --autostart{}",
                     if portable { " --portable" } else { "" }
                 )
             );

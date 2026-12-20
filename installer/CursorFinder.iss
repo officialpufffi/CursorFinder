@@ -59,6 +59,8 @@ german.Shortcuts=Verknüpfungen:
 
 [Files]
 Source: "{#AppExe}"; DestDir: "{app}"; DestName: "CursorFinder.exe"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_LICENSES.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "release-helper.ps1"; Flags: dontcopy
 Source: "handoff.ps1"; Flags: dontcopy
 
@@ -77,6 +79,7 @@ Type: files; Name: "{app}\CursorFinder.exe.update.log"
 Type: files; Name: "{app}\CursorFinder.exe.update-error"
 
 [Code]
+#include "CloseRunningApp.iss"
 #include "VersionSelection.iss"
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

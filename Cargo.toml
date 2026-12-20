@@ -1,8 +1,9 @@
 [package]
 name = "cursorfinder"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "A lightweight Windows cursor finder"
+license = "GPL-3.0-only"
 publish = false
 
 [target.'cfg(windows)'.dependencies]

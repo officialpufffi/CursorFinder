@@ -19,6 +19,8 @@ Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray m
 
 Choose **Restart** in the same dropdown to save your settings and restart CursorFinder with Settings open.
 
+Click the version in Settings to open the searchable HTML license overview in your browser. The portable EXE contains the full overview; a temporary HTML copy is created when you open it. The installer also includes the license files in the application folder.
+
 Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 
 Enable **Start with Windows** under **General** to launch quietly in the tray when you sign in. If you move a portable copy, use **Use this copy** to update its startup path.
@@ -53,3 +55,7 @@ Builds are organized under `builds/development/<version>/` and `builds/release/<
 Release builds produce `CursorFinder.exe` and `CursorFinder-<version>-Setup.exe` in the same output folder. Development builds produce the portable EXE unless `-Installer` is specified. No portable ZIP is needed; `-IncludeSource` creates a separate source ZIP.
 
 Updates come from GitHub Releases, with the matching download selected for your portable or installed copy. Downloads are verified before installation, and your settings are kept when updating or uninstalling.
+
+## License
+
+Copyright © 2026 officialpufffi. CursorFinder is licensed under [GNU GPLv3 only](LICENSE), without warranty. Dependencies and bundled fonts retain their own licenses; see [third-party notices](THIRD_PARTY_LICENSES.html).
