@@ -232,6 +232,14 @@ impl eframe::App for CursorFinder {
                 self.error = self.settings.save().err();
             }
         }
+        if !settings_visible {
+            #[cfg(debug_assertions)]
+            {
+                crate::debug::panels(ctx);
+                crate::gif_export::show(ctx, &self.settings);
+            }
+            return;
+        }
         let previous_tracking = self.settings.track_apps;
         let previous_history = self.settings.tracked_apps.clone();
         let previous_excluded = self.settings.excluded_apps.clone();
@@ -327,26 +335,12 @@ impl eframe::App for CursorFinder {
                     } else {
                         "Portable"
                     });
-                    let license_link = ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new(format!("{version} · {edition}"))
-                                    .size(12.0)
-                                    .weak(),
-                            )
-                            .sense(egui::Sense::click()),
-                        )
-                        .on_hover_text(format!(
-                            "{}\n{}",
-                            self.program_directory,
-                            crate::i18n::t("Click to view licenses")
-                        ))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if license_link.clicked() {
-                        if let Err(error) = crate::licenses::open() {
-                            self.error = Some(error);
-                        }
-                    }
+                    ui.label(
+                        RichText::new(format!("{version} · {edition}"))
+                            .size(12.0)
+                            .weak(),
+                    )
+                    .on_hover_text(&self.program_directory);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         match crate::design::split_close_button(ui) {
                             crate::design::CloseAction::Hide => {

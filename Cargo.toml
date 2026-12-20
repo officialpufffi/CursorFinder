@@ -1,6 +1,6 @@
 [package]
 name = "cursorfinder"
-version = "0.6.2"
+version = "0.6.3"
 edition = "2021"
 description = "A lightweight Windows cursor finder"
 license = "GPL-3.0-only"
@@ -24,3 +24,6 @@ serde_json = "1"
 lto = true
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }
