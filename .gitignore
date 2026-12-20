@@ -8,3 +8,6 @@
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+/update-cache.json
+/update-cache.json.tmp

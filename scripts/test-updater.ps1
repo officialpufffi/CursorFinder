@@ -1,8 +1,8 @@
-param()
+﻿param()
 $ErrorActionPreference = 'Stop'
 $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/updater.rs') -Raw
 $scripts = @([regex]::Matches($source, 'r#"([\s\S]*?)"#') | ForEach-Object { $_.Groups[1].Value })
-if ($scripts.Count -ne 3) { throw 'Expected check, download, and install scripts.' }
+if ($scripts.Count -ne 4) { throw 'Expected check, download, install, and rate-limit scripts.' }
 $restartSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../src/lifecycle.rs') -Raw
 $restartScript = [regex]::Match($restartSource, 'r#"([\s\S]*?)"#').Groups[1].Value
 if (-not $restartScript) { throw 'Restart script not found.' }

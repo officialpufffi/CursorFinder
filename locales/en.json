@@ -278,5 +278,14 @@
   "click_to_view_licenses": "Click to view licenses",
   "open_license_error": "Could not open the license overview.",
   "licenses": "Licenses",
-  "clear_tracked_apps": "Clear tracked apps"
+  "clear_tracked_apps": "Clear tracked apps",
+  "github_requests_remaining": "GitHub requests remaining: {0}/{1}",
+  "github_request_limit_info": "Remaining GitHub API requests for your public IP, shared with other unauthenticated apps. Refreshed when Settings opens and every five minutes while visible. The status request does not use the regular quota. The countdown shows when GitHub resets the hourly limit.",
+  "github_request_limit_reached": "GitHub request limit reached. Try again after the limit resets.",
+  "update_cache_save_error": "Could not save the update check cache.",
+  "github_limit_resets_in": "Limit resets in {0}",
+  "github_limit_reset_pending": "Limit reset time reached; awaiting refresh.",
+  "github_limit_refresh_failed": "Could not refresh the GitHub request limit. Showing the last known status.",
+  "github_limit_compact": "{0}/{1} requests · reset in {2}",
+  "github_limit_compact_reset_due": "{0}/{1} requests · reset due"
 }

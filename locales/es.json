@@ -278,5 +278,14 @@
   "click_to_view_licenses": "Haz clic para ver las licencias",
   "open_license_error": "No se pudo abrir la lista de licencias.",
   "licenses": "Licencias",
-  "clear_tracked_apps": "Borrar aplicaciones recordadas"
+  "clear_tracked_apps": "Borrar aplicaciones recordadas",
+  "github_requests_remaining": "Consultas de GitHub restantes: {0}/{1}",
+  "github_request_limit_info": "Consultas a la API de GitHub restantes para tu IP pública, compartidas con otras aplicaciones sin autenticar. Se actualiza al abrir Configuración y cada cinco minutos mientras esté visible. La consulta de estado no consume la cuota normal. La cuenta atrás indica cuándo GitHub restablece el límite por hora.",
+  "github_request_limit_reached": "Se ha alcanzado el límite de consultas de GitHub. Inténtalo cuando se restablezca.",
+  "update_cache_save_error": "No se pudo guardar el resultado de la búsqueda de actualizaciones.",
+  "github_limit_resets_in": "El límite se restablece en {0}",
+  "github_limit_reset_pending": "Se ha alcanzado la hora de reinicio; esperando actualización.",
+  "github_limit_refresh_failed": "No se pudo actualizar el límite de consultas de GitHub. Se muestra el último estado conocido.",
+  "github_limit_compact": "{0}/{1} consultas · reinicio en {2}",
+  "github_limit_compact_reset_due": "{0}/{1} consultas · reinicio pendiente"
 }

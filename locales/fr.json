@@ -278,5 +278,14 @@
   "click_to_view_licenses": "Cliquez pour consulter les licences",
   "open_license_error": "Impossible d’ouvrir la liste des licences.",
   "licenses": "Licences",
-  "clear_tracked_apps": "Effacer les applications mémorisées"
+  "clear_tracked_apps": "Effacer les applications mémorisées",
+  "github_requests_remaining": "Requêtes GitHub restantes : {0}/{1}",
+  "github_request_limit_info": "Requêtes API GitHub restantes pour votre IP publique, partagées avec les autres applications non authentifiées. Actualisation à l’ouverture des paramètres et toutes les cinq minutes tant qu’ils sont visibles. La requête de statut ne consomme pas le quota normal. Le compte à rebours indique quand GitHub réinitialise la limite horaire.",
+  "github_request_limit_reached": "Limite de requêtes GitHub atteinte. Réessayez après sa réinitialisation.",
+  "update_cache_save_error": "Impossible d’enregistrer le résultat de la recherche de mises à jour.",
+  "github_limit_resets_in": "Réinitialisation de la limite dans {0}",
+  "github_limit_reset_pending": "Heure de réinitialisation atteinte ; actualisation en attente.",
+  "github_limit_refresh_failed": "Impossible d’actualiser la limite de requêtes GitHub. Le dernier état connu est affiché.",
+  "github_limit_compact": "{0}/{1} requêtes · réinitialisation dans {2}",
+  "github_limit_compact_reset_due": "{0}/{1} requêtes · réinitialisation attendue"
 }

@@ -59,3 +59,5 @@ Updates come from GitHub Releases, with the matching download selected for your 
 ## License
 
 Copyright © 2026 officialpufffi. CursorFinder is licensed under [GNU GPLv3 only](LICENSE), without warranty. Dependencies and bundled fonts retain their own licenses; see [third-party notices](THIRD_PARTY_LICENSES.html).
+
+Automatic update checks run at startup if the last check was at least five minutes ago, then every six hours while running. The last result is cached between launches. **Check for updates** checks immediately. The remaining GitHub API requests and reset countdown are refreshed when Settings opens and every five minutes while visible. Hover over the info icon for details.
