@@ -277,5 +277,6 @@
   "installed_edition": "Installiert",
   "click_to_view_licenses": "Klicken, um die Lizenzen anzuzeigen",
   "open_license_error": "Die Lizenzübersicht konnte nicht geöffnet werden.",
-  "licenses": "Lizenzen"
+  "licenses": "Lizenzen",
+  "clear_tracked_apps": "Gemerkte Apps leeren"
 }

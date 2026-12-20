@@ -277,5 +277,6 @@
   "installed_edition": "Installed",
   "click_to_view_licenses": "Click to view licenses",
   "open_license_error": "Could not open the license overview.",
-  "licenses": "Licenses"
+  "licenses": "Licenses",
+  "clear_tracked_apps": "Clear tracked apps"
 }
