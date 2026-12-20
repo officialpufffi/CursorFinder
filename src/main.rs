@@ -16,6 +16,8 @@ mod effect_preview;
 mod effect_shapes;
 #[cfg(windows)]
 mod exclusions;
+#[cfg(all(windows, debug_assertions))]
+mod gif_export;
 #[cfg(windows)]
 mod highlight_ui;
 #[cfg(windows)]
@@ -23,9 +25,9 @@ mod i18n;
 #[cfg(windows)]
 mod instance;
 #[cfg(windows)]
-mod lifecycle;
-#[cfg(windows)]
 mod licenses;
+#[cfg(windows)]
+mod lifecycle;
 #[cfg(windows)]
 #[allow(dead_code)]
 mod locale_format;

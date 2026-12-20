@@ -553,6 +553,11 @@ impl Editor {
             }
         }
     }
+    #[cfg(debug_assertions)]
+    pub(crate) fn export_effect_options(&mut self, ui: &mut egui::Ui, config: &mut EffectStyle) {
+        self.effect_options(ui, config, true);
+    }
+
     fn effect_options(&mut self, ui: &mut egui::Ui, config: &mut EffectStyle, shake: bool) {
         ui.label(RichText::new(crate::i18n::t("Effect")).strong());
         egui::ComboBox::from_id_salt("effect")

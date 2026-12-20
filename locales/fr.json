@@ -287,5 +287,22 @@
   "github_limit_reset_pending": "Heure de réinitialisation atteinte ; actualisation en attente.",
   "github_limit_refresh_failed": "Impossible d’actualiser la limite de requêtes GitHub. Le dernier état connu est affiché.",
   "github_limit_compact": "{0}/{1} requêtes · réinitialisation dans {2}",
-  "github_limit_compact_reset_due": "{0}/{1} requêtes · réinitialisation attendue"
+  "github_limit_compact_reset_due": "{0}/{1} requêtes · réinitialisation attendue",
+  "gif_export_menu": "Exporter un GIF...",
+  "gif_export_title": "Export GIF",
+  "gif_export_description": "Exporte les huit effets à la suite. Les modifications ici n’affectent pas vos paramètres.",
+  "gif_use_keyboard": "Utiliser les paramètres clavier",
+  "gif_use_shake": "Utiliser les paramètres d’agitation",
+  "gif_grid": "Grille",
+  "gif_show_names": "Afficher les noms des effets",
+  "gif_pause": "Pause entre les effets (s)",
+  "gif_cancel_export": "Annuler l’export",
+  "gif_export_button": "Exporter un GIF...",
+  "gif_saved": "GIF enregistré : {0}",
+  "gif_export_failed": "L’export GIF a échoué.",
+  "gif_export_cancelled": "Export GIF annulé.",
+  "gif_save_dialog_error": "Impossible d’ouvrir la boîte de dialogue d’enregistrement GIF.",
+  "gif_invalid_frame": "Taille d’image GIF non valide.",
+  "gif_missing_texture": "Texture GIF manquante.",
+  "gif_unsupported_primitive": "Élément graphique GIF non pris en charge."
 }

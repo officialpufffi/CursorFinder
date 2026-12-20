@@ -287,5 +287,22 @@
   "github_limit_reset_pending": "Se ha alcanzado la hora de reinicio; esperando actualización.",
   "github_limit_refresh_failed": "No se pudo actualizar el límite de consultas de GitHub. Se muestra el último estado conocido.",
   "github_limit_compact": "{0}/{1} consultas · reinicio en {2}",
-  "github_limit_compact_reset_due": "{0}/{1} consultas · reinicio pendiente"
+  "github_limit_compact_reset_due": "{0}/{1} consultas · reinicio pendiente",
+  "gif_export_menu": "Exportar GIF...",
+  "gif_export_title": "Exportación GIF",
+  "gif_export_description": "Exporta los ocho efectos en secuencia. Los cambios aquí no afectan a tu configuración.",
+  "gif_use_keyboard": "Usar ajustes del teclado",
+  "gif_use_shake": "Usar ajustes de agitación",
+  "gif_grid": "Cuadrícula",
+  "gif_show_names": "Mostrar nombres de efectos",
+  "gif_pause": "Pausa entre efectos (s)",
+  "gif_cancel_export": "Cancelar exportación",
+  "gif_export_button": "Exportar GIF...",
+  "gif_saved": "GIF guardado: {0}",
+  "gif_export_failed": "La exportación GIF ha fallado.",
+  "gif_export_cancelled": "Exportación GIF cancelada.",
+  "gif_save_dialog_error": "No se pudo abrir el diálogo para guardar el GIF.",
+  "gif_invalid_frame": "Tamaño de fotograma GIF no válido.",
+  "gif_missing_texture": "Falta una textura del GIF.",
+  "gif_unsupported_primitive": "Elemento gráfico GIF no compatible."
 }

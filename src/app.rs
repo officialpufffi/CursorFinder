@@ -430,6 +430,7 @@ impl eframe::App for CursorFinder {
             crate::debug::outline(ctx, footer_panel.response.rect, "Footer");
             crate::debug::outline(ctx, content_panel.response.rect, "Content");
             crate::debug::panels(ctx);
+            crate::gif_export::show(ctx, &self.settings);
         }
         #[cfg(not(debug_assertions))]
         let _ = (header_panel, footer_panel, content_panel);

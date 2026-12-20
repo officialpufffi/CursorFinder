@@ -2,6 +2,8 @@
 
 Lost your mouse pointer? CursorFinder brings it back into view with a keyboard shortcut or a quick shake of the mouse. A small Windows utility written in Rust, currently in development.
 
+![Preview of all eight CursorFinder effects](assets/previews/cursorfinder-effects.gif)
+
 ## Getting started
 
 Run the portable `CursorFinder.exe`, or use the Setup installer for a Start menu shortcut and a Windows uninstall entry. The installer uses `%LOCALAPPDATA%\Programs\CursorFinder` by default and does not request administrator rights. CursorFinder stays in the system tray, without a permanent taskbar icon. Right-click its tray icon and choose **Settings** to make it your own.
@@ -16,10 +18,6 @@ Both offer **Pulse / Ripple**, **Spotlight**, **Crosshair**, **Orbit**, **Focus 
 Magnify enlarges your current cursor, keeping its shape and colors. Keep shaking to grow it further; after a pause, it shrinks back. Effects stop when Windows hides the pointer.
 
 Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray menu or **Quit CursorFinder** under the arrow next to the window's **Close** button.
-
-Choose **Restart** in the same dropdown to save your settings and restart CursorFinder with Settings open.
-
-Click the version in Settings to open the searchable HTML license overview in your browser. The portable EXE contains the full overview; a temporary HTML copy is created when you open it. The installer also includes the license files in the application folder.
 
 Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 

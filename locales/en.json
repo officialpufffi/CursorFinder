@@ -287,5 +287,22 @@
   "github_limit_reset_pending": "Limit reset time reached; awaiting refresh.",
   "github_limit_refresh_failed": "Could not refresh the GitHub request limit. Showing the last known status.",
   "github_limit_compact": "{0}/{1} requests · reset in {2}",
-  "github_limit_compact_reset_due": "{0}/{1} requests · reset due"
+  "github_limit_compact_reset_due": "{0}/{1} requests · reset due",
+  "gif_export_menu": "GIF export...",
+  "gif_export_title": "GIF export",
+  "gif_export_description": "Export all eight effects in sequence. Changes here do not affect your settings.",
+  "gif_use_keyboard": "Use keyboard settings",
+  "gif_use_shake": "Use shake settings",
+  "gif_grid": "Grid",
+  "gif_show_names": "Show effect names",
+  "gif_pause": "Pause between effects (s)",
+  "gif_cancel_export": "Cancel export",
+  "gif_export_button": "Export GIF...",
+  "gif_saved": "GIF saved: {0}",
+  "gif_export_failed": "GIF export failed.",
+  "gif_export_cancelled": "GIF export cancelled.",
+  "gif_save_dialog_error": "Could not open the GIF save dialog.",
+  "gif_invalid_frame": "Invalid GIF frame size.",
+  "gif_missing_texture": "Missing GIF texture.",
+  "gif_unsupported_primitive": "Unsupported GIF drawing primitive."
 }
