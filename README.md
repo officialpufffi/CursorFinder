@@ -2,6 +2,8 @@
 
 Lost your mouse pointer? CursorFinder brings it back into view with a keyboard shortcut or a quick shake of the mouse. A small Windows utility written in Rust, currently in development.
 
+![Preview of all eight CursorFinder effects](assets/previews/cursorfinder-effects.gif)
+
 ## Getting started
 
 Run the portable `CursorFinder.exe`, or use the Setup installer for a Start menu shortcut and a Windows uninstall entry. The installer uses `%LOCALAPPDATA%\Programs\CursorFinder` by default and does not request administrator rights. CursorFinder stays in the system tray, without a permanent taskbar icon. Right-click its tray icon and choose **Settings** to make it your own.
@@ -17,17 +19,13 @@ Magnify enlarges your current cursor, keeping its shape and colors. Keep shaking
 
 Closing Settings keeps CursorFinder running. To quit, use **Quit** in the tray menu or **Quit CursorFinder** under the arrow next to the window's **Close** button.
 
-Choose **Restart** in the same dropdown to save your settings and restart CursorFinder with Settings open.
-
-Click the version in Settings to open the searchable HTML license overview in your browser. The portable EXE contains the full overview; a temporary HTML copy is created when you open it. The installer also includes the license files in the application folder.
-
 Custom hotkeys still reach other applications, so choose a combination that does not conflict with shortcuts you use.
 
 Enable **Start with Windows** under **General** to launch quietly in the tray when you sign in. If you move a portable copy, use **Use this copy** to update its startup path.
 
 Under **General → Excluded apps**, choose an open app or browse for an executable. Effects pause only while that app is in the foreground. **Track apps**, enabled by default, remembers opened apps locally so you can add them later. Search either list, then drag an app across or select it and use the arrows. Turning tracking off stops collection and keeps the existing history.
 
-Choose **System language**, **English**, or **Deutsch** from the language picker beside the appearance switch. The selection is saved and takes effect immediately.
+Choose **System language**, **Deutsch**, **English**, **Español**, or **Français** from the language picker beside the appearance switch. The selection is saved and takes effect immediately.
 
 CursorFinder can check GitHub for new releases automatically or on demand. Read the release notes, download the update, then choose **Install and restart**. Portable copies replace their EXE; installed copies run the new Setup installer. Your settings are kept. Updates require a writable application folder.
 

@@ -24,6 +24,40 @@ pub fn matches(path: &str, excluded: &[String]) -> bool {
     excluded.iter().any(|entry| normalized(entry) == path)
 }
 
+pub(crate) fn trackable_path(path: &str) -> bool {
+    let path = normalized(path);
+    let roots = [
+        Some(std::env::temp_dir()),
+        std::env::var_os("TEMP").map(Into::into),
+        std::env::var_os("TMP").map(Into::into),
+        std::env::var_os("LOCALAPPDATA").map(|root| std::path::PathBuf::from(root).join("Temp")),
+        std::env::var_os("SystemRoot").map(|root| std::path::PathBuf::from(root).join("Temp")),
+    ];
+    if roots.into_iter().flatten().any(|root| {
+        let root = normalized(&root.to_string_lossy());
+        path == root || path.starts_with(&(root.trim_end_matches('\\').to_owned() + "\\"))
+    }) {
+        return false;
+    }
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let root = normalized(&root.to_string_lossy());
+        if path.starts_with(&(root + "\\")) {
+            let name = path.rsplit('\\').next().unwrap_or_default();
+            if [
+                "applicationframehost.exe",
+                "textinputhost.exe",
+                "shellexperiencehost.exe",
+                "pickerhost.exe",
+            ]
+            .contains(&name)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[derive(Default)]
 pub struct Foreground {
     window: isize,
@@ -83,6 +117,24 @@ unsafe extern "system" fn collect_window(window: HWND, data: LPARAM) -> BOOL {
         || window == GetShellWindow()
         || window == GetDesktopWindow()
         || GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0
+    {
+        return 1;
+    }
+    let mut cloaked = 0_u32;
+    if windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute(
+        window,
+        windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAKED as u32,
+        (&mut cloaked as *mut u32).cast(),
+        std::mem::size_of::<u32>() as u32,
+    ) >= 0
+        && cloaked != 0
+    {
+        return 1;
+    }
+    let mut bounds = std::mem::zeroed();
+    if GetWindowRect(window, &mut bounds) == 0
+        || bounds.right <= bounds.left
+        || bounds.bottom <= bounds.top
     {
         return 1;
     }
@@ -194,6 +246,10 @@ impl Editor {
             ui.horizontal_wrapped(|ui| {
                 if crate::design::button(ui, "Add app...").clicked() { self.refresh(); self.search.clear(); self.picker_open = true; }
                 ui.checkbox(&mut settings.track_apps, crate::i18n::t("Track apps"));
+                if ui.add_enabled(!settings.tracked_apps.is_empty(), crate::design::ThemedButton::new("Clear tracked apps")).clicked() {
+                    settings.tracked_apps.clear();
+                    if self.selected.as_ref().is_some_and(|app| !app.excluded) { self.selected = None; }
+                }
             });
             if settings.track_apps { ui.label(RichText::new(crate::i18n::t("Remembers opened apps locally. Drag between lists, or select an app and use the arrows.")).small().weak()); }
             for path in settings.excluded_apps.iter().chain(settings.tracked_apps.iter()) { self.load_icon(ui.ctx(), path); }
@@ -224,7 +280,7 @@ impl Editor {
             if refresh_tracked {
                 match open_apps() {
                     Ok(apps) => {
-                        for app in apps { if !matches(&app.path, &settings.tracked_apps) { settings.tracked_apps.push(app.path); } }
+                        for app in apps { if trackable_path(&app.path) && !matches(&app.path, &settings.tracked_apps) { settings.tracked_apps.push(app.path); } }
                         settings.tracked_apps.sort_by(|a, b| app_order(a, b));
                         self.error = None;
                     }
@@ -443,6 +499,34 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracking_rejects_temporary_apps_without_matching_similar_folders() {
+        let root = std::env::temp_dir();
+        let app = root.join("is-example.tmp").join("Setup.tmp");
+        assert!(!trackable_path(&app.to_string_lossy()));
+        assert!(!trackable_path(
+            &app.to_string_lossy().to_uppercase().replace('\\', "/")
+        ));
+        let sibling = root
+            .parent()
+            .unwrap()
+            .join("TempApplications")
+            .join("App.exe");
+        assert!(trackable_path(&sibling.to_string_lossy()));
+    }
+
+    #[test]
+    fn tracking_keeps_java_apps_but_rejects_windows_shell_hosts() {
+        assert!(trackable_path(r"C:\Apps\Game\javaw.exe"));
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let host = std::path::PathBuf::from(root)
+                .join("System32")
+                .join("ApplicationFrameHost.exe");
+            assert!(!trackable_path(&host.to_string_lossy()));
+        }
+    }
+
     #[test]
     fn app_sort_uses_names_and_natural_numbers() {
         let mut paths = vec![
@@ -876,6 +960,7 @@ pub(crate) fn running_paths() -> Vec<String> {
         .unwrap_or_default()
         .into_iter()
         .map(|app| app.path)
+        .filter(|path| trackable_path(path))
         .collect()
 }
 

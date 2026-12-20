@@ -133,6 +133,10 @@ pub fn menu(ui: &mut egui::Ui) {
             state.focus_size = true;
             ui.close_menu();
         }
+        if ui.button(crate::i18n::t("GIF export...")).clicked() {
+            crate::gif_export::open(ui.ctx());
+            ui.close_menu();
+        }
         if ui.button(crate::i18n::t("Colors...")).clicked() {
             state.colors_window = true;
             state.focus_colors = true;

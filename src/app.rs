@@ -23,6 +23,7 @@ pub struct CursorFinder {
     settings_window: crate::instance::SettingsWindow,
     settings_requested: Arc<AtomicBool>,
     startup_hide_frames: u8,
+    settings_open: bool,
     installed: bool,
     program_directory: String,
     _tray: TrayIcon,
@@ -141,6 +142,7 @@ impl CursorFinder {
             _tray: tray,
             settings_window,
             settings_requested,
+            settings_open: crate::autostart::show_settings_on_launch(),
             startup_hide_frames: if crate::autostart::show_settings_on_launch() {
                 0
             } else {
@@ -173,11 +175,11 @@ impl eframe::App for CursorFinder {
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return;
         }
-        self.update_panel.tick(ctx, self.settings.automatic_updates);
         if self.settings_requested.swap(false, Ordering::AcqRel)
             | self.settings_window.take_open_request()
         {
             self.startup_hide_frames = 0;
+            self.settings_open = true;
             ctx.send_viewport_cmd(ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -193,9 +195,16 @@ impl eframe::App for CursorFinder {
             return;
         }
         if ctx.input(|input| input.viewport().close_requested()) {
+            self.settings_open = false;
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
+        let settings_visible = self.settings_open
+            && unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(self.window as _) == 0
+            };
+        self.update_panel
+            .tick(ctx, self.settings.automatic_updates, settings_visible);
         #[cfg(debug_assertions)]
         if ctx.input(|input| {
             input.viewport().fullscreen.unwrap_or(false) && input.key_pressed(egui::Key::Escape)
@@ -341,6 +350,7 @@ impl eframe::App for CursorFinder {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         match crate::design::split_close_button(ui) {
                             crate::design::CloseAction::Hide => {
+                                self.settings_open = false;
                                 ctx.send_viewport_cmd(ViewportCommand::Visible(false))
                             }
                             crate::design::CloseAction::Quit => {
@@ -420,6 +430,7 @@ impl eframe::App for CursorFinder {
             crate::debug::outline(ctx, footer_panel.response.rect, "Footer");
             crate::debug::outline(ctx, content_panel.response.rect, "Content");
             crate::debug::panels(ctx);
+            crate::gif_export::show(ctx, &self.settings);
         }
         #[cfg(not(debug_assertions))]
         let _ = (header_panel, footer_panel, content_panel);

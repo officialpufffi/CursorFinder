@@ -110,6 +110,9 @@ impl Settings {
                     .map_err(|error| format!("Could not read settings: {error}"))?;
                 settings.highlight.sanitize();
                 settings.shake.sanitize();
+                settings
+                    .tracked_apps
+                    .retain(|path| crate::exclusions::trackable_path(path));
                 Ok(settings)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),

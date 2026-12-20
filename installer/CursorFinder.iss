@@ -69,6 +69,7 @@ Name: "{userprograms}\CursorFinder"; Filename: "{app}\CursorFinder.exe"; Paramet
 Name: "{userdesktop}\CursorFinder"; Filename: "{app}\CursorFinder.exe"; Parameters: "--show-settings"; Tasks: desktopicon
 
 [Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "CursorFinder"; ValueData: """{app}\CursorFinder.exe"" --autostart"; Check: EnableStartupByDefault
 Root: HKCU; Subkey: "Software\CursorFinder"; ValueType: string; ValueName: "InstallPath"; ValueData: "{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Run]
@@ -81,6 +82,11 @@ Type: files; Name: "{app}\CursorFinder.exe.update-error"
 [Code]
 #include "CloseRunningApp.iss"
 #include "VersionSelection.iss"
+
+function EnableStartupByDefault: Boolean;
+begin
+  Result := not RegValueExists(HKCU, 'Software\CursorFinder', 'InstallPath');
+end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var

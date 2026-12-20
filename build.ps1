@@ -139,7 +139,7 @@ try {
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'installer') -File -Recurse |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'assets') -File -Recurse |
-            Where-Object { $_.Extension -in @('.png', '.ico', '.md') } |
+            Where-Object { $_.Extension -in @('.png', '.ico', '.gif', '.md') } |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })
         $sourceFiles += @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'scripts') -Filter '*.ps1' -File -Recurse |
             ForEach-Object { $_.FullName.Substring($PSScriptRoot.Length + 1) })

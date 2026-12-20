@@ -25,8 +25,8 @@ impl Default for UpdatePanel {
 }
 
 impl UpdatePanel {
-    pub fn tick(&mut self, ctx: &egui::Context, automatic: bool) {
-        self.client.tick(ctx, automatic);
+    pub fn tick(&mut self, ctx: &egui::Context, automatic: bool, settings_visible: bool) {
+        self.client.tick(ctx, automatic, settings_visible);
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
@@ -113,7 +113,11 @@ impl UpdatePanel {
         ));
         if let Some(release) = &release {
             ui.add_space(8.0);
-            let accent = ui.visuals().hyperlink_color;
+            let accent = if ui.visuals().dark_mode {
+                egui::Color32::from_rgb(74, 205, 132)
+            } else {
+                egui::Color32::from_rgb(22, 126, 67)
+            };
             ui.colored_label(
                 accent,
                 RichText::new(crate::i18n::t("A new version is available")).strong(),
@@ -124,9 +128,15 @@ impl UpdatePanel {
                     self.changelog_open = true;
                 }
                 if simulated {
-                    ui.add_enabled(false, crate::design::ThemedButton::new("Download update"));
+                    ui.add_enabled(
+                        false,
+                        crate::design::ThemedButton::new("Download update").emphasized(),
+                    );
                 } else if let Some(path) = self.client.ready.clone() {
-                    if crate::design::button(ui, "Install and restart").clicked() {
+                    if ui
+                        .add(crate::design::ThemedButton::new("Install and restart").emphasized())
+                        .clicked()
+                    {
                         match settings.save().and_then(|_| crate::updater::install(&path)) {
                             Ok(()) => {
                                 self.quit_for_update = true;
@@ -139,7 +149,7 @@ impl UpdatePanel {
                     if ui
                         .add_enabled(
                             !self.client.busy(),
-                            crate::design::ThemedButton::new("Download update"),
+                            crate::design::ThemedButton::new("Download update").emphasized(),
                         )
                         .clicked()
                     {
@@ -179,6 +189,48 @@ impl UpdatePanel {
             .clicked()
         {
             self.client.check(ui.ctx());
+        }
+        if let Some(rate) = &self.client.rate_limit {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let remaining = rate.reset.saturating_sub(now);
+            let label = if remaining > 0 {
+                let time = if remaining >= 3600 {
+                    format!(
+                        "{}:{:02}:{:02}",
+                        remaining / 3600,
+                        remaining / 60 % 60,
+                        remaining % 60
+                    )
+                } else {
+                    format!("{}:{:02}", remaining / 60, remaining % 60)
+                };
+                crate::i18n::t(&format!(
+                    "{0}/{1} requests · reset in {2}",
+                    rate.remaining, rate.limit, time
+                ))
+            } else {
+                crate::i18n::t(&format!(
+                    "{0}/{1} requests · reset due",
+                    rate.remaining, rate.limit
+                ))
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(egui::RichText::new(label).size(12.0).weak());
+                let (rect, response) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                let color = ui.visuals().hyperlink_color;
+                ui.painter().circle_stroke(rect.center(), 5.5, egui::Stroke::new(1.0, color));
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "i", egui::FontId::proportional(10.0), color);
+                response.on_hover_text(crate::i18n::t("Remaining GitHub API requests for your public IP, shared with other unauthenticated apps. Refreshed when Settings opens and every five minutes while visible. The status request does not use the regular quota. The countdown shows when GitHub resets the hourly limit."));
+            });
+        }
+        if self.client.rate_error {
+            ui.weak(crate::i18n::t(
+                "Could not refresh the GitHub request limit. Showing the last known status.",
+            ));
         }
         if let Some(release) = &release {
             self.changelog(ui.ctx(), release);

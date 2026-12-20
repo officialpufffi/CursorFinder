@@ -20,15 +20,39 @@ pub fn show(ui: &mut egui::Ui, config: &EffectStyle, elapsed: f32, shake: bool) 
         egui::vec2(ui.available_width().min(190.0), 110.0),
         egui::Sense::hover(),
     );
-    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    let background = ui.visuals().extreme_bg_color;
+    paint(
+        &ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())),
+        rect,
+        config,
+        elapsed,
+        shake,
+        ui.visuals().extreme_bg_color,
+        Some(ui.visuals().weak_text_color().gamma_multiply(0.12)),
+    );
+    if shake || (elapsed >= 0.0 && elapsed <= config.duration_ms as f32 / 1000.0 + 0.4) {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
+    }
+}
+
+pub(crate) fn paint(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    config: &EffectStyle,
+    elapsed: f32,
+    shake: bool,
+    background: Color32,
+    grid: Option<Color32>,
+) {
     painter.rect_filled(rect, 10.0, background);
-    for index in 1..8 {
-        let x = rect.left() + index as f32 * rect.width() / 8.0;
-        painter.line_segment(
-            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-            Stroke::new(0.5_f32, ui.visuals().weak_text_color().gamma_multiply(0.12)),
-        );
+    if let Some(grid) = grid {
+        for index in 1..8 {
+            let x = rect.left() + index as f32 * rect.width() / 8.0;
+            painter.line_segment(
+                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                Stroke::new(0.5_f32, grid),
+            );
+        }
     }
     let time = if shake {
         elapsed.rem_euclid(7.5)
@@ -203,10 +227,6 @@ pub fn show(ui: &mut egui::Ui, config: &EffectStyle, elapsed: f32, shake: bool) 
         }
     }
     pointer(&painter, cursor, cursor_scale);
-    if shake || (elapsed >= 0.0 && time <= hold_end + 0.4) {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(16));
-    }
 }
 
 fn pointer(painter: &egui::Painter, point: Pos2, scale: f32) {
